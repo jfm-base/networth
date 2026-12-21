@@ -61,21 +61,3 @@ export const migrate = (from: number, data: any): AppData => {
   }
   return d as AppData;
 };
-
-const csvCell = (v: string | number) => {
-  const s = String(v);
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-
-/** Long-format history for spreadsheets: one row per account per recorded day. */
-export const historyCSV = (data: AppData): string => {
-  const rows = [['date', 'account', 'institution', 'category', 'type', 'currency', 'value']];
-  const byId = new Map(data.accounts.map((a) => [a.id, a]));
-  const all = Object.values(data.snapshots).flat().sort((a, b) => a.date.localeCompare(b.date));
-  for (const s of all) {
-    const a = byId.get(s.accountId);
-    if (!a) continue;
-    rows.push([s.date, a.name, a.institution, a.category, a.subtype, a.currency || 'USD', s.value.toFixed(2)]);
-  }
-  return rows.map((r) => r.map(csvCell).join(',')).join('\n');
-};

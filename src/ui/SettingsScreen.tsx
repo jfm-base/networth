@@ -1,27 +1,13 @@
 import { useRef, useState } from 'react';
 import { formatDate, today, timeAgo } from '../core/dates';
-import { historyCSV, toBackup } from '../core/io';
+import { toBackup } from '../core/io';
 import { fetchQuote } from '../core/prices';
 import { hasSample } from '../core/sample';
 import { useData, useStore } from '../state/store';
-import { Toggle, toast } from './common';
+import { Toggle, shareOrDownload, toast } from './common';
+import { SpreadsheetCard } from './Spreadsheet';
 import { CurrencySettings } from './CurrencySettings';
 import { GitHubBackupCard } from './GitHubBackup';
-
-async function shareOrDownload(filename: string, text: string, type: string) {
-  const file = new File([text], filename, { type });
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.canShare?.({ files: [file] })) {
-    try { await nav.share({ files: [file], title: filename }); return true; }
-    catch (e) { if ((e as Error).name === 'AbortError') return false; }
-  }
-  const url = URL.createObjectURL(file);
-  const a = document.createElement('a');
-  a.href = url; a.download = filename;
-  document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 2000);
-  return true;
-}
 
 export function SettingsScreen() {
   const data = useData();
@@ -94,10 +80,12 @@ export function SettingsScreen() {
           <button className="btn" onClick={exportJSON}>Export file</button>
           <button className="btn" onClick={() => fileRef.current?.click()}>Restore</button>
         </div>
-        <button className="btn block" onClick={() => shareOrDownload(`networth-history-${today()}.csv`, historyCSV(data), 'text/csv')}>Export history as CSV</button>
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => onImport(e.target.files?.[0])} />
         <p className="hint" style={{ margin: '10px 4px 0' }}>Restoring replaces everything in the app with the backup's contents.</p>
       </div>
+
+      <div className="section-title">Spreadsheet</div>
+      <SpreadsheetCard />
 
       <div className="section-title">Display</div>
       <div className="card">

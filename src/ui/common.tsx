@@ -160,3 +160,19 @@ export function ToastHost() {
   }, []);
   return msg ? <div className="toast" role="status">{msg}</div> : null;
 }
+
+/** Share a file via the iOS share sheet (Save to Files, Mail, …), or download it elsewhere. */
+export async function shareOrDownload(filename: string, text: string, type: string) {
+  const file = new File([text], filename, { type });
+  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+  if (nav.canShare?.({ files: [file] })) {
+    try { await nav.share({ files: [file], title: filename }); return true; }
+    catch (e) { if ((e as Error).name === 'AbortError') return false; }
+  }
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return true;
+}

@@ -226,3 +226,10 @@ select.input { appearance: none; -webkit-appearance: none; background-image: url
 .private .amt-p { filter: blur(7px); }
 
 .splash { min-height: 100dvh; display: grid; place-items: center; color: var(--text-3); }
+
+/* Spreadsheet import preview */
+.sheet .banner { flex-direction: column; gap: 6px; }
+.banner-error { background: color-mix(in srgb, var(--neg) 14%, var(--card)); }
+.import-list { margin: 0; padding-left: 18px; }
+.import-list li { margin: 3px 0; }
+.import-line { margin: 0 0 10px; font-size: 15px; line-height: 1.4; }

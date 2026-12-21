@@ -3,7 +3,7 @@ import {
   accountAllocationOn, accountValue, allocationNow, changeOf, series, totals, upsertSnapshot, valueOn,
 } from './calc';
 import { dateGrid, rangeStart } from './dates';
-import { fromBackup, historyCSV, toBackup } from './io';
+import { fromBackup, toBackup } from './io';
 import { sampleData, withoutSample } from './sample';
 import type { AppData } from './types';
 
@@ -110,11 +110,6 @@ describe('backup', () => {
   });
   it('rejects other files', () => {
     expect(() => fromBackup({ hello: 1 })).toThrow();
-  });
-  it('csv has a header and one row per entry', () => {
-    const csv = historyCSV(fixture()).split('\n');
-    expect(csv[0]).toBe('date,account,institution,category,type,currency,value');
-    expect(csv.length).toBe(1 + 7);
   });
 });
 
