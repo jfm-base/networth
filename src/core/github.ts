@@ -112,3 +112,13 @@ export async function readFileIfExists(conn: Conn, path: string): Promise<string
   if (!r.ok) throw new GitHubError(explain(r.status, 'read files'), r.status);
   return r.text();
 }
+
+export type TokenExpiry = { state: 'unknown' } | { state: 'ok' | 'soon' | 'expired'; days: number; date: string };
+export const TOKEN_WARN_DAYS = 14;
+
+/** Days until the token expires (it stops working at the start of that day, UTC). */
+export function tokenExpiry(expiresAt: string | undefined, now = Date.now()): TokenExpiry {
+  if (!expiresAt || !/^\d{4}-\d{2}-\d{2}$/.test(expiresAt)) return { state: 'unknown' };
+  const days = Math.ceil((Date.parse(`${expiresAt}T00:00:00Z`) - now) / 86400000);
+  return { state: days <= 0 ? 'expired' : days <= TOKEN_WARN_DAYS ? 'soon' : 'ok', days, date: expiresAt };
+}

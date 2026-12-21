@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { contentHash, parseRepo, toBase64 } from './github';
+import { contentHash, parseRepo, toBase64, tokenExpiry } from './github';
 
 describe('github helpers', () => {
   it('parses repository names in several forms', () => {
@@ -15,5 +15,15 @@ describe('github helpers', () => {
   it('hash changes with content and is stable', () => {
     expect(contentHash('abc')).toBe(contentHash('abc'));
     expect(contentHash('abc')).not.toBe(contentHash('abd'));
+  });
+});
+
+describe('token expiry', () => {
+  const now = Date.parse('2026-12-21T12:00:00Z');
+  it('classifies', () => {
+    expect(tokenExpiry(undefined, now)).toEqual({ state: 'unknown' });
+    expect(tokenExpiry('2027-06-01', now)).toMatchObject({ state: 'ok' });
+    expect(tokenExpiry('2027-01-02', now)).toMatchObject({ state: 'soon', days: 12 });
+    expect(tokenExpiry('2026-12-21', now)).toMatchObject({ state: 'expired' });
   });
 });

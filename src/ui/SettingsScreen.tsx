@@ -1,10 +1,12 @@
 import { useRef, useState } from 'react';
 import { formatDate, today, timeAgo } from '../core/dates';
-import { toBackup } from '../core/io';
+import { backupText, openBackupText } from '../state/backup';
 import { fetchQuote } from '../core/prices';
 import { hasSample } from '../core/sample';
 import { useData, useStore } from '../state/store';
-import { Toggle, shareOrDownload, toast } from './common';
+import { Toggle, askPassphrase, shareOrDownload, toast } from './common';
+import { EncryptionCard } from './Encryption';
+import { LockSettings } from './Lock';
 import { RemindersCard } from './Reminders';
 import { SpreadsheetCard } from './Spreadsheet';
 import { CurrencySettings } from './CurrencySettings';
@@ -31,14 +33,16 @@ export function SettingsScreen() {
   };
 
   const exportJSON = async () => {
-    const ok = await shareOrDownload(`networth-backup-${today()}.json`, JSON.stringify(toBackup(data)), 'application/json');
+    const ok = await shareOrDownload(`networth-backup-${today()}${data.settings.backupPassphrase ? '-encrypted' : ''}.json`, await backupText(data), 'application/json');
     if (ok) { setSettings({ lastBackupAt: new Date().toISOString() }); toast('Backup exported'); }
   };
 
   const onImport = async (f: File | undefined) => {
     if (!f) return;
     try {
-      importBackup(JSON.parse(await f.text()));
+      const parsed = await openBackupText(await f.text(), askPassphrase);
+      if (parsed === null) return;
+      importBackup(parsed);
       toast('Backup restored');
     } catch (e) {
       toast((e as Error).message || 'Could not read that file');
@@ -72,6 +76,7 @@ export function SettingsScreen() {
 
       <div className="section-title">Backup</div>
       <GitHubBackupCard />
+      <EncryptionCard />
       <div className="card card-pad">
         {backupAge > 30 && !data.settings.githubBackup?.enabled && (
           <div className="banner" style={{ background: 'color-mix(in srgb, var(--c-alternatives) 18%, var(--card))' }}>
@@ -91,12 +96,13 @@ export function SettingsScreen() {
       <div className="section-title">Spreadsheet</div>
       <SpreadsheetCard />
 
-      <div className="section-title">Display</div>
+      <div className="section-title">Privacy &amp; display</div>
       <div className="card">
         <div className="toggle-row" style={{ borderTop: 0 }}>
           <div><div>Hide amounts</div><div className="muted" style={{ fontSize: 13, marginTop: 2 }}>Blur amounts when others can see your screen</div></div>
           <Toggle label="Hide amounts" on={!!data.settings.hideAmounts} onChange={(v) => setSettings({ hideAmounts: v })} />
         </div>
+        <LockSettings />
       </div>
 
       {!standalone && (

@@ -274,3 +274,39 @@ export const currenciesInUse = (data: AppData, base: string): string[] => {
   for (const h of data.holdings) { const a = byId.get(h.accountId); if (a) s.add(holdingCcy(h, a)); }
   return [...s];
 };
+
+/* ---------------- Target allocation ---------------- */
+
+export interface DriftRow {
+  cls: AssetClass;
+  current: number;     // amount
+  currentPct: number;  // 0–100
+  targetPct: number;   // 0–100
+  drift: number;       // percentage points, current − target
+  /** Buy (+) or sell (−) to reach the target. */
+  trade: number;
+}
+
+/**
+ * How far `dollars` is from `target`, and the trades that fix it. With `newMoney`,
+ * the amount is split across underweight classes only, so nothing is sold.
+ */
+export const rebalance = (dollars: AllocationDollars, target: Allocation, newMoney = 0): DriftRow[] => {
+  const tTotal = allocationTotal(target) || 100;
+  const total = ASSET_CLASSES.reduce((s, c) => s + dollars[c], 0);
+  const after = total + newMoney;
+  const goal = (c: AssetClass) => ((target[c] || 0) / tTotal) * after;
+  let trades: Record<AssetClass, number>;
+  if (newMoney > 0) {
+    const need = Object.fromEntries(ASSET_CLASSES.map((c) => [c, Math.max(0, goal(c) - dollars[c])])) as Record<AssetClass, number>;
+    const sum = ASSET_CLASSES.reduce((s, c) => s + need[c], 0);
+    trades = Object.fromEntries(ASSET_CLASSES.map((c) => [c, sum ? (need[c] * newMoney) / sum : 0])) as Record<AssetClass, number>;
+  } else {
+    trades = Object.fromEntries(ASSET_CLASSES.map((c) => [c, goal(c) - dollars[c]])) as Record<AssetClass, number>;
+  }
+  return ASSET_CLASSES.map((c) => {
+    const currentPct = total ? (dollars[c] / total) * 100 : 0;
+    const targetPct = ((target[c] || 0) / tTotal) * 100;
+    return { cls: c, current: dollars[c], currentPct, targetPct, drift: currentPct - targetPct, trade: round2(trades[c]) };
+  });
+};

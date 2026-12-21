@@ -145,7 +145,10 @@ export function UpdateDueBanner() {
         <b>Time to update your balances.</b>
         <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{s.lastUpdateAt ? `Last update ${timeAgo(s.lastUpdateAt)}.` : 'Enter current balances and holdings.'} It clears when you change any balance or holding.</div>
       </div>
-      <button className="btn small" onClick={() => useStore.getState().setSettings({ lastUpdateAt: new Date().toISOString() })}>Done</button>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <a className="btn small primary" href="#/update">Update now</a>
+        <button className="btn small" onClick={() => useStore.getState().setSettings({ lastUpdateAt: new Date().toISOString() })}>Dismiss</button>
+      </div>
     </div>
   );
 }

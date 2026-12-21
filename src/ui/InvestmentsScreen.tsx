@@ -9,6 +9,7 @@ import { useFx } from '../state/fx';
 import { useData } from '../state/store';
 import { AllocationHistory, AreaChart, Donut } from './charts';
 import { AllocBar, Avatar, ChangeLine, Money, RangePicker, badge } from './common';
+import { TargetCard } from './TargetCard';
 
 export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshing }: {
   range: Range; setRange: (r: Range) => void; onAdd: () => void; onRefresh: () => void; refreshing: boolean;
@@ -72,6 +73,8 @@ export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshin
           </button>
         ))}
       </div>
+
+      <TargetCard dollars={alloc} />
 
       <div className="card">
         <div className="card-head"><h2>Allocation over time</h2><span className="muted" style={{ fontSize: 13 }}>{range}</span></div>

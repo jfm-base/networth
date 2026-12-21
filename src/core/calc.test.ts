@@ -1,3 +1,4 @@
+import { rebalance } from './calc';
 import { describe, expect, it } from 'vitest';
 import {
   accountAllocationOn, accountValue, allocationNow, changeOf, series, totals, upsertSnapshot, valueOn,
@@ -124,5 +125,24 @@ describe('sample data', () => {
     const empty = withoutSample(d);
     expect(empty.accounts.length).toBe(0);
     expect(Object.keys(empty.snapshots).length).toBe(0);
+  });
+});
+
+describe('target allocation', () => {
+  const now = { equity: 7500, fixedIncome: 1500, cash: 1000, alternatives: 0 };
+  const target = { equity: 70, fixedIncome: 25, cash: 5, alternatives: 0 };
+  it('measures drift and the trades to rebalance', () => {
+    const r = Object.fromEntries(rebalance(now, target).map((x) => [x.cls, x]));
+    expect(r.equity.drift).toBeCloseTo(5);
+    expect(r.equity.trade).toBeCloseTo(-500);
+    expect(r.fixedIncome.trade).toBeCloseTo(1000);
+    expect(r.cash.trade).toBeCloseTo(-500);
+  });
+  it('spreads new money over underweight classes without selling', () => {
+    const r = Object.fromEntries(rebalance(now, target, 2000).map((x) => [x.cls, x.trade]));
+    // After: 12,000 total; bonds need 3,000 − 1,500 = 1,500; equity needs 8,400 − 7,500 = 900; total need 2,400 → scaled to 2,000.
+    expect(r.fixedIncome).toBeCloseTo(1250);
+    expect(r.equity).toBeCloseTo(750);
+    expect(r.cash).toBe(0);
   });
 });

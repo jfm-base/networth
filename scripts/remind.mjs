@@ -46,6 +46,22 @@ export function plan(cfg, state, now = Date.now()) {
       }
     }
   }
+  // GitHub token expiry: warn 14 days and 3 days before (and once when it has expired).
+  if (cfg.enabled && cfg.tokenExpiresAt && /^\d{4}-\d{2}-\d{2}$/.test(cfg.tokenExpiresAt)) {
+    const days = Math.ceil((Date.parse(`${cfg.tokenExpiresAt}T00:00:00Z`) - now) / 86400000);
+    const stage = days <= 0 ? 'expired' : days <= 3 ? '3' : days <= 14 ? '14' : null;
+    const key = stage && `${cfg.tokenExpiresAt}:${stage}`;
+    if (key && !(state.tokenWarned ?? []).includes(key)) {
+      next.tokenWarned = [...(state.tokenWarned ?? []).filter((k) => k.startsWith(cfg.tokenExpiresAt)), key];
+      sends.push({
+        kind: 'token',
+        title: stage === 'expired' ? 'GitHub backups have stopped' : `GitHub token expires in ${days} day${days === 1 ? '' : 's'}`,
+        body: stage === 'expired'
+          ? 'Your access token expired. Make a new one on GitHub and paste it in Settings › Backup.'
+          : 'Make a new fine-grained token on GitHub and paste it in Net Worth › Settings › Backup.',
+      });
+    }
+  }
   return { sends, state: next };
 }
 
@@ -69,7 +85,7 @@ async function main() {
     const next = { ...p.state, checkedAt: new Date().toISOString() };
     for (const m of p.sends) {
       try {
-        const r = await webpush.sendNotification(cfg.subscription, JSON.stringify({ title: m.title, body: m.body, url: cfg.url, tag: `networth-${m.kind}` }), { TTL: 24 * 3600, urgency: 'normal' });
+        const r = await webpush.sendNotification(cfg.subscription, JSON.stringify({ title: m.title, body: m.body, url: m.kind === 'reminder' ? `${cfg.url}#/update` : m.kind === 'token' ? `${cfg.url}#/settings` : cfg.url, tag: `networth-${m.kind}` }), { TTL: 24 * 3600, urgency: 'normal' });
         next.lastSentAt = new Date().toISOString();
         next.lastResult = `${m.kind}: ${r.statusCode}`;
         delete next.error;

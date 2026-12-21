@@ -1,9 +1,9 @@
 import { emptyData, type AppData, type Settings } from './types';
 
 /** Settings that belong to this device (secrets, sync state) and never travel in a backup. */
-export const DEVICE_SETTINGS = ['finnhubKey', 'githubBackup', 'push'] as const;
+export const DEVICE_SETTINGS = ['finnhubKey', 'githubBackup', 'push', 'backupPassphrase', 'lock'] as const;
 type DeviceKey = (typeof DEVICE_SETTINGS)[number];
-export const deviceSettings = (s: Settings): Pick<Settings, DeviceKey> => ({ finnhubKey: s.finnhubKey, githubBackup: s.githubBackup, push: s.push });
+export const deviceSettings = (s: Settings): Pick<Settings, DeviceKey> => ({ finnhubKey: s.finnhubKey, githubBackup: s.githubBackup, push: s.push, backupPassphrase: s.backupPassphrase, lock: s.lock });
 
 /**
  * Backup file format. Versioned so a future app (web, Capacitor or native Swift)
@@ -21,7 +21,7 @@ export interface BackupFile {
 }
 
 export const toBackup = (data: AppData): BackupFile => {
-  const { finnhubKey: _k, githubBackup: _g, push: _p, ...settings } = data.settings;
+  const { finnhubKey: _k, githubBackup: _g, push: _p, backupPassphrase: _b, lock: _l, ...settings } = data.settings;
   return {
     app: APP_ID,
     schemaVersion: SCHEMA_VERSION,
@@ -44,7 +44,7 @@ export const fromBackup = (raw: unknown, keep: Pick<Settings, DeviceKey> = {}): 
   if (!Array.isArray(d.accounts) || !Array.isArray(d.holdings) || typeof d.snapshots !== 'object') {
     throw new ImportError('The backup file is damaged.');
   }
-  const { finnhubKey: _k, githubBackup: _g, push: _p, ...imported } = (d.settings ?? {}) as Settings;
+  const { finnhubKey: _k, githubBackup: _g, push: _p, backupPassphrase: _b, lock: _l, ...imported } = (d.settings ?? {}) as Settings;
   return { ...emptyData(), ...d, settings: { ...imported, ...keep } };
 };
 

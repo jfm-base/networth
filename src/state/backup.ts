@@ -1,6 +1,8 @@
 import { today } from '../core/dates';
 import { BACKUP_DIR, GitHubError, checkRepo, contentHash, downloadFile, putFile } from '../core/github';
+import { decryptText, encryptText, isEncrypted, WrongPassphrase } from '../core/crypto';
 import { toBackup } from '../core/io';
+import type { AppData } from '../core/types';
 import type { GitHubBackupConfig } from '../core/types';
 import { selectData, useStore } from './store';
 
@@ -8,8 +10,44 @@ export type BackupOutcome = 'uploaded' | 'unchanged' | 'disabled';
 
 const dataHash = () => {
   const d = selectData(useStore.getState());
-  return contentHash(JSON.stringify([d.accounts, d.holdings, d.snapshots]));
+  // Turning encryption on or off (or changing the passphrase) counts as a change.
+  return contentHash(JSON.stringify([d.accounts, d.holdings, d.snapshots, d.settings.backupPassphrase ? contentHash(d.settings.backupPassphrase) : '']));
 };
+
+/** The backup file's text: encrypted when a backup passphrase is set on this device. */
+export async function backupText(data: AppData, pretty = false): Promise<string> {
+  const plain = JSON.stringify(toBackup(data), null, pretty ? 1 : undefined);
+  const pass = data.settings.backupPassphrase;
+  return pass ? JSON.stringify(await encryptText(plain, pass)) : plain;
+}
+
+/**
+ * Read a backup file's text, decrypting it if needed: first with this device's
+ * passphrase, then by asking (`ask` returns null if the user cancels). A
+ * passphrase that worked is kept, so later backups stay encrypted.
+ */
+export async function openBackupText(text: string, ask: (wrong: boolean) => Promise<string | null>): Promise<unknown | null> {
+  let parsed: unknown;
+  try { parsed = JSON.parse(text); } catch { throw new GitHubError('That backup file is damaged.'); }
+  if (!isEncrypted(parsed)) return parsed;
+  const stored = useStore.getState().settings.backupPassphrase;
+  if (stored) {
+    try { return JSON.parse(await decryptText(parsed, stored)); } catch (e) { if (!(e instanceof WrongPassphrase)) throw e; }
+  }
+  let wrong = !!stored;
+  for (;;) {
+    const pass = await ask(wrong);
+    if (pass === null) return null;
+    try {
+      const out = JSON.parse(await decryptText(parsed, pass));
+      if (!useStore.getState().settings.backupPassphrase) useStore.getState().setSettings({ backupPassphrase: pass });
+      return out;
+    } catch (e) {
+      if (!(e instanceof WrongPassphrase)) throw e;
+      wrong = true;
+    }
+  }
+}
 
 let inFlight: Promise<BackupOutcome> | null = null;
 
@@ -37,7 +75,7 @@ export function backupToGitHub(force = false): Promise<BackupOutcome> {
       if (!repo.private) throw new GitHubError(`${repo.fullName} is public. Backups are paused so your finances aren't exposed. Make the repository private to resume.`);
       if (!repo.canWrite) throw new GitHubError('The token can read but not write. Give it "Contents: Read and write".');
       const date = today();
-      await putFile(cfg, `${BACKUP_DIR}/${date}.json`, JSON.stringify(toBackup(data), null, 1), `Backup ${date}`);
+      await putFile(cfg, `${BACKUP_DIR}/${date}.json`, await backupText(data, true), `Backup ${date}`);
       const now = new Date().toISOString();
       patchConfig({ lastBackupAt: now, lastHash: hash, lastError: undefined });
       useStore.getState().setSettings({ lastBackupAt: now });
@@ -50,13 +88,14 @@ export function backupToGitHub(force = false): Promise<BackupOutcome> {
   return inFlight;
 }
 
-export async function restoreFromGitHub(path: string): Promise<void> {
+/** Returns false if the user cancelled the passphrase prompt. */
+export async function restoreFromGitHub(path: string, ask: (wrong: boolean) => Promise<string | null>): Promise<boolean> {
   const cfg = useStore.getState().settings.githubBackup;
   if (!cfg) throw new GitHubError('GitHub backup is not set up.');
-  const text = await downloadFile(cfg, path);
-  let parsed: unknown;
-  try { parsed = JSON.parse(text); } catch { throw new GitHubError('That backup file is damaged.'); }
+  const parsed = await openBackupText(await downloadFile(cfg, path), ask);
+  if (parsed === null) return false;
   useStore.getState().importBackup(parsed);
   // The restored data is what's in the repo now; no need to upload it again.
   patchConfig({ lastHash: dataHash() });
+  return true;
 }

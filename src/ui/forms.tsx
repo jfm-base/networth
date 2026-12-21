@@ -6,7 +6,7 @@ import { accountCcy } from '../core/calc';
 import { fetchQuote, isMoneyMarket, KNOWN_TICKERS, lookupName } from '../core/prices';
 import { CATEGORY_LABEL, SUBTYPES, isLiability, type Account, type Allocation, type Category, type Holding, type ISODate } from '../core/types';
 import { useStore } from '../state/store';
-import { AllocationEditor, Seg, Sheet, toast } from './common';
+import { AllocationEditor, Seg, Sheet, toast, toastUndo } from './common';
 
 const CAT_OPTIONS: { value: Category; label: string }[] = [
   { value: 'cash', label: 'Cash' },
@@ -17,7 +17,7 @@ const CAT_OPTIONS: { value: Category; label: string }[] = [
 ];
 
 /** Amount field showing the currency's symbol. Accepts "1,234.56" and "1.234,56". */
-const MoneyInput = ({ value, onChange, autoFocus, placeholder = '0', ccy }: { value: string; onChange: (s: string) => void; autoFocus?: boolean; placeholder?: string; ccy?: string }) => {
+export const MoneyInput = ({ value, onChange, autoFocus, placeholder = '0', ccy }: { value: string; onChange: (s: string) => void; autoFocus?: boolean; placeholder?: string; ccy?: string }) => {
   const sym = currencySymbol(ccy);
   return (
     <div className="input-money">
@@ -142,7 +142,7 @@ export function AccountForm({ account, defaultCategory, onClose, onCreated }: {
       <button className="btn primary block" disabled={!valid} onClick={save}>{editing ? 'Save' : 'Add account'}</button>
       {editing && (
         <button className="btn danger block" style={{ marginTop: 10 }}
-          onClick={() => { if (confirmDelete) { deleteAccount(account.id); toast('Account deleted'); onClose(); location.hash = '#/'; } else setConfirmDelete(true); }}>
+          onClick={() => { if (confirmDelete) { const undo = deleteAccount(account.id); toastUndo(`${account.name} deleted`, () => { undo(); location.hash = `#/account/${account.id}`; }); onClose(); location.hash = '#/'; } else setConfirmDelete(true); }}>
           {confirmDelete ? 'Tap again to delete account and all its history' : 'Delete account'}
         </button>
       )}
@@ -187,7 +187,7 @@ export function BalanceForm({ account, entry, onClose }: {
       {holdingsMode && date === t && <p className="hint err">Choose a date before today.</p>}
       <button className="btn primary block" disabled={!valid} onClick={save}>Save</button>
       {entry && (
-        <button className="btn danger block" style={{ marginTop: 10 }} onClick={() => { deleteSnapshot(account.id, entry.date); toast('Entry deleted'); onClose(); }}>Delete entry</button>
+        <button className="btn danger block" style={{ marginTop: 10 }} onClick={() => { toastUndo('Entry deleted', deleteSnapshot(account.id, entry.date)); onClose(); }}>Delete entry</button>
       )}
     </Sheet>
   );
@@ -316,7 +316,7 @@ export function HoldingForm({ accountId, holding, onClose }: { accountId: string
       )}
       <button className="btn primary block" disabled={!valid} onClick={save}>{holding ? 'Save' : 'Add holding'}</button>
       {holding && (
-        <button className="btn danger block" style={{ marginTop: 10 }} onClick={() => { if (confirmDelete) { deleteHolding(holding.id); toast('Holding removed'); onClose(); } else setConfirmDelete(true); }}>
+        <button className="btn danger block" style={{ marginTop: 10 }} onClick={() => { if (confirmDelete) { toastUndo(`${holding.symbol || holding.name} removed`, deleteHolding(holding.id)); onClose(); } else setConfirmDelete(true); }}>
           {confirmDelete ? 'Tap again to remove' : 'Remove holding'}
         </button>
       )}

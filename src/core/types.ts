@@ -111,6 +111,8 @@ export interface GitHubBackupConfig {
   token: string;
   enabled: boolean;
   lastBackupAt?: string;
+  /** When the access token expires (YYYY-MM-DD), as shown on GitHub. GitHub doesn't tell the app. */
+  tokenExpiresAt?: string;
   /** Hash of the last uploaded data, to skip uploads when nothing changed. */
   lastHash?: string;
   lastError?: string;
@@ -138,11 +140,19 @@ export interface ReminderSettings extends ReminderSchedule {
 }
 
 export interface Settings {
+  /** Target asset allocation for investment accounts (percent per class). */
+  targetAllocation?: Allocation;
+  /** Drift, in percentage points, before a class is flagged. Default 5. */
+  driftBand?: number;
   /** How often to be reminded to update balances and holdings. */
   reminders?: ReminderSettings;
   /** Last time a balance or holding was entered (not automatic price refreshes). */
   lastUpdateAt?: string;
   push?: PushConfig;
+  /** Passphrase that encrypts backups (GitHub and exported files). Device-local: never exported. */
+  backupPassphrase?: string;
+  /** Face ID lock for this device. Device-local: never exported. */
+  lock?: { credentialId: string; afterMinutes: number };
   /** Reporting currency for totals, charts and allocation. */
   baseCurrency?: string;
   /** Number/date format locale, e.g. 'de-DE'. Empty/undefined = device default. */

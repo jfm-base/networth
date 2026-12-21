@@ -24,6 +24,17 @@ You enter balances yourself; nothing links to banks or brokerages.
   converted at each day's exchange rate (ECB reference rates via the free Frankfurter API, cached
   on the device). Numbers and dates follow the device locale, or a format chosen in Settings, and
   amounts can be typed as `1,234.56` or `1.234,56`.
+- **Quick update**: one screen per account, prefilled, with "No change" for the ones that didn't move.
+  Opens from the reminder notification, the reminder banner, or "Update balances" on Accounts.
+- **Target allocation**: set a target mix, see drift per asset class (flagged past a ±3/5/10-point
+  band), and the buys/sells to rebalance, or how to split new money without selling.
+- **Undo** after deleting an account, holding or history entry.
+- **Face ID lock** (passkey on the device), locking on launch and after 0/1/5/15 minutes away.
+  It's a privacy screen for the app; the data on the phone isn't encrypted by it.
+- **Encrypted backups**: with a passphrase set, GitHub backups and exported files are encrypted
+  (PBKDF2-SHA256, 600k rounds → AES-256-GCM). Restoring asks for the passphrase if needed.
+- **Token expiry warnings**: enter the token's expiry date; the app warns two weeks ahead, and the
+  reminder job sends a notification 14 and 3 days before.
 - Dark mode, a "hide amounts" privacy toggle, and offline support.
 
 ## Data and privacy

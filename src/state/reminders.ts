@@ -40,11 +40,12 @@ const configFor = (s: Settings, p: PushConfig) => ({
   subscription: p.subscription,
   vapid: { publicKey: p.publicKey, privateKey: p.privateKey },
   testNonce: p.testNonce ?? null,
+  tokenExpiresAt: s.githubBackup?.tokenExpiresAt ?? null,
 });
 
 /** Hash of what matters to the job; lastUpdateAt only counts once per reminder period. */
 const syncHash = (s: Settings, p: PushConfig) =>
-  contentHash(JSON.stringify([p.enabled, s.reminders, answeredSlot(s), p.subscription.endpoint, p.publicKey, p.testNonce, appUrl()]));
+  contentHash(JSON.stringify([p.enabled, s.reminders, answeredSlot(s), p.subscription.endpoint, p.publicKey, p.testNonce, appUrl(), s.githubBackup?.tokenExpiresAt]));
 
 let inFlight: Promise<boolean> | null = null;
 

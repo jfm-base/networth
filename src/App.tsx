@@ -10,21 +10,25 @@ import { backupToGitHub } from './state/backup';
 import { syncReminders } from './state/reminders';
 import { useStore } from './state/store';
 import { AccountScreen } from './ui/AccountScreen';
-import { ToastHost, toast } from './ui/common';
+import { PromptHost, ToastHost, toast } from './ui/common';
 import { UpdateDueBanner } from './ui/Reminders';
+import { UpdateScreen } from './ui/UpdateScreen';
+import { LockScreen, useAppLock } from './ui/Lock';
+import { TokenExpiryBanner } from './ui/GitHubBackup';
 import { AccountForm } from './ui/forms';
 import { Icon } from './ui/icons';
 import { InvestmentsScreen } from './ui/InvestmentsScreen';
 import { NetWorthScreen } from './ui/NetWorthScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
 
-type Route = { name: 'home' } | { name: 'investments' } | { name: 'settings' } | { name: 'account'; id: string };
+type Route = { name: 'home' } | { name: 'investments' } | { name: 'settings' } | { name: 'update' } | { name: 'account'; id: string };
 
 const parse = (h: string): Route => {
   const m = h.match(/^#\/account\/(.+)$/);
   if (m) return { name: 'account', id: decodeURIComponent(m[1]) };
   if (h === '#/investments') return { name: 'investments' };
   if (h === '#/settings') return { name: 'settings' };
+  if (h === '#/update') return { name: 'update' };
   return { name: 'home' };
 };
 
@@ -130,16 +134,20 @@ export default function App() {
     return () => { unsub(); clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
   }, [hydrated]);
 
-  if (!hydrated) return <div className="splash">Loading…</div>;
+  const { locked, unlock } = useAppLock(hydrated);
 
-  const title = route.name === 'account' ? accountName ?? 'Account' : route.name === 'investments' ? 'Investments' : route.name === 'settings' ? 'Settings' : 'Accounts';
-  const tab = route.name === 'account' ? null : route.name;
+  if (!hydrated) return <div className="splash">Loading…</div>;
+  if (locked) return <LockScreen onUnlock={unlock} />;
+
+  const sub = route.name === 'account' || route.name === 'update';
+  const title = route.name === 'update' ? 'Update balances' : route.name === 'account' ? accountName ?? 'Account' : route.name === 'investments' ? 'Investments' : route.name === 'settings' ? 'Settings' : 'Accounts';
+  const tab = sub ? null : route.name;
 
   return (
     <div className="app">
       <header className="topbar">
         <div className="pill">
-          {route.name === 'account'
+          {sub
             ? <button className="icon-btn" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : (location.hash = '#/'))}><Icon.back /></button>
             : <button className="icon-btn" aria-label={hide ? 'Show amounts' : 'Hide amounts'} onClick={() => useStore.getState().setSettings({ hideAmounts: !hide })}>{hide ? <Icon.eyeOff /> : <Icon.eye />}</button>}
         </div>
@@ -154,10 +162,12 @@ export default function App() {
           {fxLoading ? 'Loading exchange rates…' : <>No exchange rates yet for {missingFx.join(', ')}, so those amounts count 1:1 in totals. <a className="link" href="#/settings">Check Settings</a></>}
         </div>
       )}
+      {route.name === 'home' && <TokenExpiryBanner />}
       {route.name === 'home' && <UpdateDueBanner />}
       {route.name === 'home' && <NetWorthScreen range={range} setRange={setRange} onAdd={(c) => setAdding({ category: c })} />}
       {route.name === 'investments' && <InvestmentsScreen range={range} setRange={setRange} onAdd={() => setAdding({ category: 'investment' })} onRefresh={() => refresh()} refreshing={refreshing} />}
       {route.name === 'settings' && <SettingsScreen />}
+      {route.name === 'update' && <UpdateScreen />}
       {route.name === 'account' && <AccountScreen key={route.id} id={route.id} range={range} setRange={setRange} />}
 
       <nav className="tabbar">
@@ -171,6 +181,7 @@ export default function App() {
 
       {adding && <AccountForm defaultCategory={adding.category} onClose={() => setAdding(null)} onCreated={(id) => (location.hash = `#/account/${id}`)} />}
       <ToastHost />
+      <PromptHost />
     </div>
   );
 }

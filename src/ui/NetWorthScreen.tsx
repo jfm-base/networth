@@ -75,6 +75,7 @@ export function NetWorthScreen({ onAdd, range, setRange }: { onAdd: (c?: Categor
 
       {filter === 'net' && (
         <div className="btn-row" style={{ marginTop: 4 }}>
+          <a className="btn" href="#/update">Update balances</a>
           <button className="btn" onClick={() => onAdd()}><span style={{ width: 18, display: 'inline-grid' }}><Icon.plus /></span>Add account</button>
         </div>
       )}

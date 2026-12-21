@@ -21,17 +21,26 @@ export const uid = () =>
 
 export interface RefreshResult { updated: number; failed: { symbol: string; error: string }[] }
 
+export type Undo = () => void;
+
+/** Put `item` back at `index` (or the end) unless something with its id is already there. */
+const reinsert = <T extends { id: string }>(list: T[], item: T, index: number): T[] =>
+  list.some((x) => x.id === item.id) ? list : [...list.slice(0, index), item, ...list.slice(index)];
+
 interface Actions {
   addAccount(a: Omit<Account, 'id' | 'createdAt'>): string;
   updateAccount(id: string, patch: Partial<Account>): void;
-  deleteAccount(id: string): void;
+  /** Each delete returns a function that undoes it. */
+  deleteAccount(id: string): Undo;
   /** Record a balance. Today (default) also updates the live balance; past dates backfill history. */
   setBalance(id: string, value: number, date?: ISODate): void;
   /** Add or overwrite a historical total for a holdings account (no holdings detail). */
   setHistoricalValue(id: string, value: number, date: ISODate): void;
-  deleteSnapshot(accountId: string, date: ISODate): void;
+  deleteSnapshot(accountId: string, date: ISODate): Undo;
+  /** Record today's value unchanged ("no change" in the update flow). */
+  confirmAccount(id: string): void;
   upsertHolding(h: Omit<Holding, 'id'> & { id?: string }): string;
-  deleteHolding(id: string): void;
+  deleteHolding(id: string): Undo;
   refreshPrices(): Promise<RefreshResult>;
   setSettings(p: Partial<Settings>): void;
   replaceData(d: AppData): void;
@@ -39,14 +48,16 @@ interface Actions {
   loadSample(): void;
   clearSample(): void;
   resetAll(): void;
+  /** Erase everything on this device, including keys, tokens and the lock. */
+  wipeDevice(): void;
 }
 
 export type Store = AppData & Actions & { hydrated: boolean };
 
-/** Recompute today's snapshot for an account from its live state. */
 /** Marks that values were entered by hand now (clears a due update reminder). */
 const touched = (st: Settings): Settings => ({ ...st, lastUpdateAt: new Date().toISOString() });
 
+/** Recompute today's snapshot for an account from its live state. */
 const snapToday = (d: AppData, accountId: string): AppData['snapshots'] => {
   const a = d.accounts.find((x) => x.id === accountId);
   if (!a) return d.snapshots;
@@ -81,6 +92,11 @@ export const useStore = create<Store>()(
       },
 
       deleteAccount(id) {
+        const before = getState();
+        const index = before.accounts.findIndex((a) => a.id === id);
+        const account = before.accounts[index];
+        const holdings = before.holdings.filter((h) => h.accountId === id);
+        const snaps = before.snapshots[id];
         setState((s) => {
           const snapshots = { ...s.snapshots };
           delete snapshots[id];
@@ -90,6 +106,14 @@ export const useStore = create<Store>()(
             snapshots,
           };
         });
+        return () => {
+          if (!account) return;
+          setState((s) => ({
+            accounts: reinsert(s.accounts, account, index),
+            holdings: [...s.holdings, ...holdings.filter((h) => !s.holdings.some((x) => x.id === h.id))],
+            snapshots: snaps ? { ...s.snapshots, [id]: snaps } : s.snapshots,
+          }));
+        };
       },
 
       setBalance(id, value, date = today()) {
@@ -104,11 +128,22 @@ export const useStore = create<Store>()(
         });
       },
 
+      confirmAccount(id) {
+        setState((s) => {
+          const nowIso = new Date().toISOString();
+          const accounts = s.accounts.map((a) => (a.id === id && a.tracking === 'balance' ? { ...a, balanceUpdatedAt: nowIso } : a));
+          return { accounts, snapshots: snapToday({ ...dataOf(s), accounts }, id), settings: touched(s.settings) };
+        });
+      },
+
       setHistoricalValue(id, value, date) {
         setState((s) => ({ snapshots: { ...s.snapshots, [id]: upsertSnapshot(s.snapshots[id], { accountId: id, date, value: round2(value) }) } }));
       },
 
       deleteSnapshot(accountId, date) {
+        const before = getState();
+        const removed = before.snapshots[accountId]?.find((x) => x.date === date);
+        const prevBalance = before.accounts.find((x) => x.id === accountId)?.balance;
         setState((s) => {
           const list = (s.snapshots[accountId] ?? []).filter((x) => x.date !== date);
           const a = s.accounts.find((x) => x.id === accountId);
@@ -120,6 +155,13 @@ export const useStore = create<Store>()(
           }
           return { accounts, snapshots: { ...s.snapshots, [accountId]: list } };
         });
+        return () => {
+          if (!removed) return;
+          setState((s) => ({
+            snapshots: { ...s.snapshots, [accountId]: upsertSnapshot(s.snapshots[accountId], removed) },
+            accounts: prevBalance === undefined ? s.accounts : s.accounts.map((x) => (x.id === accountId ? { ...x, balance: prevBalance } : x)),
+          }));
+        };
       },
 
       upsertHolding(input) {
@@ -135,12 +177,22 @@ export const useStore = create<Store>()(
       },
 
       deleteHolding(id) {
+        const before = getState();
+        const index = before.holdings.findIndex((x) => x.id === id);
+        const removed = before.holdings[index];
         setState((s) => {
           const h = s.holdings.find((x) => x.id === id);
           const holdings = s.holdings.filter((x) => x.id !== id);
           const d = { ...dataOf(s), holdings };
           return { holdings, snapshots: h ? snapToday(d, h.accountId) : s.snapshots };
         });
+        return () => {
+          if (!removed) return;
+          setState((s) => {
+            const holdings = reinsert(s.holdings, removed, index);
+            return { holdings, snapshots: snapToday({ ...dataOf(s), holdings }, removed.accountId) };
+          });
+        };
       },
 
       async refreshPrices() {
@@ -195,6 +247,11 @@ export const useStore = create<Store>()(
       clearSample() {
         const d = withoutSample(dataOf(getState()));
         setState({ accounts: d.accounts, holdings: d.holdings, snapshots: d.snapshots });
+      },
+
+      wipeDevice() {
+        const { baseCurrency, locale } = getState().settings;
+        setState({ ...emptyData(), settings: { baseCurrency, locale } });
       },
 
       resetAll() {
