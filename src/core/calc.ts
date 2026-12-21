@@ -222,7 +222,7 @@ export interface AllocationPoint { date: ISODate; dollars: AllocationDollars; to
 export const allocationSeries = (data: AppData, accounts: Account[], range: Range, fx: Fx = identityFx(), end: ISODate = today()): AllocationPoint[] => {
   const inv = accounts.filter((a) => a.category === 'investment');
   const start = rangeStart(range, end, earliestDate(data, inv));
-  const grid = dateGrid(start, end, 12);
+  const grid = dateGrid(start, end, 36);
   return grid.map((date, i) => {
     const dollars = i === grid.length - 1 ? allocationNow(data, inv, fx) : zeroDollars();
     if (i !== grid.length - 1) {
@@ -272,6 +272,8 @@ export const currenciesInUse = (data: AppData, base: string): string[] => {
   const byId = new Map(data.accounts.map((a) => [a.id, a]));
   for (const a of data.accounts) s.add(accountCcy(a));
   for (const h of data.holdings) { const a = byId.get(h.accountId); if (a) s.add(holdingCcy(h, a)); }
+  const plan = data.settings.retirement;
+  if (plan) { s.add(plan.currency); if (plan.ss.enabled) s.add('USD'); }
   return [...s];
 };
 

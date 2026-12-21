@@ -4,7 +4,7 @@ import { backupText, openBackupText } from '../state/backup';
 import { fetchQuote } from '../core/prices';
 import { hasSample } from '../core/sample';
 import { useData, useStore } from '../state/store';
-import { Toggle, askPassphrase, shareOrDownload, toast } from './common';
+import { Seg, Toggle, askPassphrase, shareOrDownload, toast } from './common';
 import { EncryptionCard } from './Encryption';
 import { LockSettings } from './Lock';
 import { RemindersCard } from './Reminders';
@@ -56,6 +56,13 @@ export function SettingsScreen() {
 
   return (
     <>
+      <div className="section-title">Appearance</div>
+      <div className="card card-pad">
+        <Seg value={data.settings.theme ?? 'system'} onChange={(theme) => setSettings({ theme })}
+          options={[{ value: 'system', label: 'System' }, { value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark' }]} />
+        <p className="hint" style={{ margin: '10px 4px 0' }}>System follows your iPhone's light or dark mode.</p>
+      </div>
+
       <div className="section-title">Currency</div>
       <CurrencySettings />
 

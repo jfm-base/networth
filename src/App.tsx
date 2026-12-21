@@ -20,13 +20,16 @@ import { Icon } from './ui/icons';
 import { InvestmentsScreen } from './ui/InvestmentsScreen';
 import { NetWorthScreen } from './ui/NetWorthScreen';
 import { SettingsScreen } from './ui/SettingsScreen';
+import { RetirementScreen } from './ui/RetirementScreen';
+import { applyTheme } from './ui/theme';
 
-type Route = { name: 'home' } | { name: 'investments' } | { name: 'settings' } | { name: 'update' } | { name: 'account'; id: string };
+type Route = { name: 'home' } | { name: 'investments' } | { name: 'retirement' } | { name: 'settings' } | { name: 'update' } | { name: 'account'; id: string };
 
 const parse = (h: string): Route => {
   const m = h.match(/^#\/account\/(.+)$/);
   if (m) return { name: 'account', id: decodeURIComponent(m[1]) };
   if (h === '#/investments') return { name: 'investments' };
+  if (h === '#/retirement') return { name: 'retirement' };
   if (h === '#/settings') return { name: 'settings' };
   if (h === '#/update') return { name: 'update' };
   return { name: 'home' };
@@ -58,6 +61,8 @@ export default function App() {
   }, []);
 
   useEffect(() => { document.body.classList.toggle('private', hide); }, [hide]);
+  const theme = useStore((s) => s.settings.theme ?? 'system');
+  useEffect(() => applyTheme(theme), [theme]);
 
   const refresh = useCallback(async (quiet = false) => {
     const s = useStore.getState();
@@ -140,7 +145,7 @@ export default function App() {
   if (locked) return <LockScreen onUnlock={unlock} />;
 
   const sub = route.name === 'account' || route.name === 'update';
-  const title = route.name === 'update' ? 'Update balances' : route.name === 'account' ? accountName ?? 'Account' : route.name === 'investments' ? 'Investments' : route.name === 'settings' ? 'Settings' : 'Accounts';
+  const title = route.name === 'update' ? 'Update balances' : route.name === 'account' ? accountName ?? 'Account' : route.name === 'investments' ? 'Investments' : route.name === 'retirement' ? 'Retirement' : route.name === 'settings' ? 'Settings' : 'Accounts';
   const tab = sub ? null : route.name;
 
   return (
@@ -166,6 +171,7 @@ export default function App() {
       {route.name === 'home' && <UpdateDueBanner />}
       {route.name === 'home' && <NetWorthScreen range={range} setRange={setRange} onAdd={(c) => setAdding({ category: c })} />}
       {route.name === 'investments' && <InvestmentsScreen range={range} setRange={setRange} onAdd={() => setAdding({ category: 'investment' })} onRefresh={() => refresh()} refreshing={refreshing} />}
+      {route.name === 'retirement' && <RetirementScreen />}
       {route.name === 'settings' && <SettingsScreen />}
       {route.name === 'update' && <UpdateScreen />}
       {route.name === 'account' && <AccountScreen key={route.id} id={route.id} range={range} setRange={setRange} />}
@@ -174,6 +180,7 @@ export default function App() {
         <div className="tabs">
           <a className={`tab ${tab === 'home' ? 'on' : ''}`} href="#/" aria-label="Accounts"><Icon.layers /></a>
           <a className={`tab ${tab === 'investments' ? 'on' : ''}`} href="#/investments" aria-label="Investments"><Icon.pie /></a>
+          <a className={`tab ${tab === 'retirement' ? 'on' : ''}`} href="#/retirement" aria-label="Retirement"><Icon.sunrise /></a>
           <a className={`tab ${tab === 'settings' ? 'on' : ''}`} href="#/settings" aria-label="Settings"><Icon.gear /></a>
         </div>
         <button className="fab" aria-label="Add account" onClick={() => setAdding({ category: route.name === 'investments' ? 'investment' : undefined })}><Icon.plus /></button>

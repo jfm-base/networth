@@ -1,3 +1,4 @@
+import type { RetirementPlan } from './retirement';
 import type { ReminderSchedule } from './schedule';
 // Core data model. Kept free of UI code so it can be ported (e.g. to Swift) one-to-one.
 
@@ -164,6 +165,10 @@ export interface Settings {
   lastPriceRefresh?: string;
   lastBackupAt?: string;
   hideAmounts?: boolean;
+  /** Light, dark, or follow the device (default). */
+  theme?: 'system' | 'light' | 'dark';
+  /** Retirement readiness plan. */
+  retirement?: RetirementPlan;
 }
 
 export interface AppData {

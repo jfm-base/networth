@@ -64,6 +64,29 @@ the repo's commit history keeps every version. Restore any day from the app (Set
 An empty app (e.g. after "Erase all data") is never backed up automatically, so it can't overwrite a
 real backup. The token is stored only on the device and is never included in exported files.
 
+## Retirement readiness
+
+The Retirement tab (sunrise icon) projects your investments to retirement and beyond, in today's money:
+
+- **Plan:** birth year, retirement age, plan-to age, expected growth (before inflation), inflation, and a
+  ± range for pessimistic/optimistic growth. Ready means reaching a target: yearly spending ÷ withdrawal
+  rate (less Social Security, plus the years before it starts), or a fixed nest-egg amount.
+- **Social Security:** toggle on and enter the monthly benefit (today's US dollars) and start age.
+- **Yearly savings:** an amount, or a % of gross income, optionally rising each year, split across
+  taxable, tax-deferred and tax-free accounts. Savings stop at retirement.
+- **Taxes:** tax-deferred (Traditional IRA/401(k)) withdrawals lose the rate you set; taxable accounts a
+  lower rate; Roth/HSA count in full. All targets and projections are after these taxes.
+- **Tax buckets:** how much sits in each bucket and each bucket's asset mix. Every investment and savings
+  account can be included or left out and moved to another bucket.
+
+It shows % funded, the age you could retire, the extra yearly savings needed to retire at your chosen age,
+and how long the money lasts under each growth rate. It's a simple constant-return model, not advice.
+The plan is saved with your data and backups.
+
+## Appearance
+
+Settings → Appearance: System (follows the iPhone), Light or Dark.
+
 ## Spreadsheet export and import
 
 Settings → Spreadsheet. **Current holdings** exports today's state, **Full history** every recorded
