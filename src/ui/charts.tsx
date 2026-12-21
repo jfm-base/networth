@@ -42,10 +42,12 @@ interface AreaChartProps {
   /** Colour the line red (e.g. for a debts-only view). */
   negative?: boolean;
   onScrub?: (p: SeriesPoint | null) => void;
+  /** Currency of the values (default: reporting currency). */
+  ccy?: string;
 }
 
 /** Monarch-style area chart with touch scrubbing; the scrubbed point is reported to the hero number. */
-export function AreaChart({ points, height = 210, negative, onScrub }: AreaChartProps) {
+export function AreaChart({ points, height = 210, negative, onScrub, ccy }: AreaChartProps) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const padTop = 16, padBottom = 14;
@@ -87,7 +89,7 @@ export function AreaChart({ points, height = 210, negative, onScrub }: AreaChart
     <div className="chart" ref={ref}
       onPointerDown={pick} onPointerMove={(e) => (e.pointerType === 'mouse' || e.buttons || hover !== null) && pick(e)}
       onPointerUp={clear} onPointerCancel={clear} onPointerLeave={clear}
-      role="img" aria-label={`Chart from ${formatDate(points[0].date)} (${money0(points[0].value)}) to ${formatDate(points[points.length - 1].date)} (${money0(points[points.length - 1].value)})`}>
+      role="img" aria-label={`Chart from ${formatDate(points[0].date)} (${money0(points[0].value, ccy)}) to ${formatDate(points[points.length - 1].date)} (${money0(points[points.length - 1].value, ccy)})`}>
       <svg height={height} viewBox={`0 0 ${width || 1} ${height}`} preserveAspectRatio="none">
         <defs>
           <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
@@ -108,7 +110,7 @@ export function AreaChart({ points, height = 210, negative, onScrub }: AreaChart
       {hover !== null && geo && (
         <div className="tooltip" style={{ top: 0, left: Math.min(Math.max(hx - 60, 8), width - 128) }}>
           <div style={{ opacity: 0.7 }}>{formatDate(points[hover].date)}</div>
-          <div style={{ fontWeight: 600 }}>{money(points[hover].value)}</div>
+          <div style={{ fontWeight: 600 }}>{money(points[hover].value, ccy)}</div>
         </div>
       )}
       <div className="axis"><span>{formatDate(points[0].date)}</span><span>{formatDate(points[points.length - 1].date)}</span></div>

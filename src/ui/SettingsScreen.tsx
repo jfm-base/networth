@@ -5,6 +5,7 @@ import { fetchQuote } from '../core/prices';
 import { hasSample } from '../core/sample';
 import { useData, useStore } from '../state/store';
 import { Toggle, toast } from './common';
+import { CurrencySettings } from './CurrencySettings';
 import { GitHubBackupCard } from './GitHubBackup';
 
 async function shareOrDownload(filename: string, text: string, type: string) {
@@ -64,6 +65,9 @@ export function SettingsScreen() {
 
   return (
     <>
+      <div className="section-title">Currency</div>
+      <CurrencySettings />
+
       <div className="section-title">Prices</div>
       <div className="card card-pad">
         <label className="field" style={{ marginBottom: 10 }}><span className="lbl">Finnhub API key</span>
@@ -98,7 +102,7 @@ export function SettingsScreen() {
       <div className="section-title">Display</div>
       <div className="card">
         <div className="toggle-row" style={{ borderTop: 0 }}>
-          <div><div>Hide amounts</div><div className="muted" style={{ fontSize: 13, marginTop: 2 }}>Blur dollar figures when others can see your screen</div></div>
+          <div><div>Hide amounts</div><div className="muted" style={{ fontSize: 13, marginTop: 2 }}>Blur amounts when others can see your screen</div></div>
           <Toggle label="Hide amounts" on={!!data.settings.hideAmounts} onChange={(v) => setSettings({ hideAmounts: v })} />
         </div>
       </div>

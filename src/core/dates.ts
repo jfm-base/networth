@@ -1,3 +1,4 @@
+import { getLocale } from './format';
 import type { ISODate } from './types';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -56,15 +57,18 @@ export const dateGrid = (start: ISODate, end: ISODate, maxPoints = 240): ISODate
   return out;
 };
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export const formatDate = (s: ISODate, withYear = true): string => {
-  const d = parseISODate(s);
-  return `${MONTHS[d.getMonth()]} ${d.getDate()}${withYear ? `, ${d.getFullYear()}` : ''}`;
+const dtf = new Map<string, Intl.DateTimeFormat>();
+const fmt = (key: string, opts: Intl.DateTimeFormatOptions) => {
+  const k = `${getLocale() ?? ''}|${key}`;
+  let f = dtf.get(k);
+  if (!f) { f = new Intl.DateTimeFormat(getLocale(), opts); dtf.set(k, f); }
+  return f;
 };
-export const formatMonth = (s: ISODate): string => {
-  const d = parseISODate(s);
-  return `${MONTHS[d.getMonth()]} ’${String(d.getFullYear()).slice(2)}`;
-};
+/** e.g. "Dec 21, 2026" (en-US) or "21. Dez. 2026" (de-DE). */
+export const formatDate = (s: ISODate, withYear = true): string =>
+  fmt(withYear ? 'dmy' : 'dm', withYear ? { day: 'numeric', month: 'short', year: 'numeric' } : { day: 'numeric', month: 'short' }).format(parseISODate(s));
+/** e.g. "Dec 2026" / "Dez. 2026". */
+export const formatMonth = (s: ISODate): string => fmt('my', { month: 'short', year: 'numeric' }).format(parseISODate(s));
 
 export const timeAgo = (iso?: string): string => {
   if (!iso) return 'never';

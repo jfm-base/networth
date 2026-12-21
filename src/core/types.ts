@@ -43,6 +43,8 @@ export interface Account {
   institution: string;
   category: Category;
   subtype: string;
+  /** ISO 4217 code of the account's currency; balances, history and limits are in it. */
+  currency: string;
   /**
    * 'balance': value is entered directly (bank accounts, cards, loans, or an
    * investment account you only track by total).
@@ -69,6 +71,8 @@ export interface Holding {
   name: string;
   shares: number;
   price: number;
+  /** Currency the price is quoted in, when it differs from the account's (e.g. a USD ETF in a EUR account). */
+  currency?: string;
   /** 'auto' prices are refreshed from the quote provider; 'manual' are typed in. */
   priceSource: 'auto' | 'manual';
   priceUpdatedAt?: string;
@@ -83,11 +87,13 @@ export interface HoldingSnap {
   name: string;
   shares: number;
   price: number;
+  /** In the holding's currency (see `currency`, else the account's). */
   value: number;
+  currency?: string;
   allocation: Allocation;
 }
 
-/** One value per account per day; the latest write for a day wins. */
+/** One value per account per day, in the account's currency; the latest write for a day wins. */
 export interface Snapshot {
   accountId: string;
   date: ISODate;
@@ -110,6 +116,10 @@ export interface GitHubBackupConfig {
 }
 
 export interface Settings {
+  /** Reporting currency for totals, charts and allocation. */
+  baseCurrency?: string;
+  /** Number/date format locale, e.g. 'de-DE'. Empty/undefined = device default. */
+  locale?: string;
   finnhubKey?: string;
   githubBackup?: GitHubBackupConfig;
   lastPriceRefresh?: string;

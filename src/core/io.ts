@@ -10,7 +10,7 @@ export const deviceSettings = (s: Settings): Pick<Settings, DeviceKey> => ({ fin
  * can import it. Bump SCHEMA_VERSION and add a migration in `migrate` when the
  * shape changes; never repurpose a field.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 export const APP_ID = 'networth-tracker';
 
 export interface BackupFile {
@@ -48,8 +48,19 @@ export const fromBackup = (raw: unknown, keep: Pick<Settings, DeviceKey> = {}): 
   return { ...emptyData(), ...d, settings: { ...imported, ...keep } };
 };
 
+/**
+ * Upgrade data saved by an older version.
+ * v1 -> v2: currencies were added. Everything before was in US dollars.
+ */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-const migrate = (_from: number, data: any): AppData => data as AppData;
+export const migrate = (from: number, data: any): AppData => {
+  const d = { ...data };
+  if (from < 2) {
+    d.accounts = (d.accounts ?? []).map((a: Record<string, unknown>) => ({ currency: 'USD', ...a }));
+    d.settings = { baseCurrency: 'USD', ...(d.settings ?? {}) };
+  }
+  return d as AppData;
+};
 
 const csvCell = (v: string | number) => {
   const s = String(v);
@@ -58,13 +69,13 @@ const csvCell = (v: string | number) => {
 
 /** Long-format history for spreadsheets: one row per account per recorded day. */
 export const historyCSV = (data: AppData): string => {
-  const rows = [['date', 'account', 'institution', 'category', 'type', 'value']];
+  const rows = [['date', 'account', 'institution', 'category', 'type', 'currency', 'value']];
   const byId = new Map(data.accounts.map((a) => [a.id, a]));
   const all = Object.values(data.snapshots).flat().sort((a, b) => a.date.localeCompare(b.date));
   for (const s of all) {
     const a = byId.get(s.accountId);
     if (!a) continue;
-    rows.push([s.date, a.name, a.institution, a.category, a.subtype, s.value.toFixed(2)]);
+    rows.push([s.date, a.name, a.institution, a.category, a.subtype, a.currency || 'USD', s.value.toFixed(2)]);
   }
   return rows.map((r) => r.map(csvCell).join(',')).join('\n');
 };

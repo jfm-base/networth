@@ -5,11 +5,12 @@ import { money, pct } from '../core/format';
 import { ASSET_CLASSES, ASSET_CLASS_LABEL, type Allocation, type AssetClass } from '../core/types';
 import { Icon } from './icons';
 
-export const Money = ({ v, className = '' }: { v: number; className?: string }) => (
-  <span className={`num amt-p ${className}`}>{money(v)}</span>
+/** An amount, in the reporting currency unless `ccy` is given. */
+export const Money = ({ v, ccy, className = '' }: { v: number; ccy?: string; className?: string }) => (
+  <span className={`num amt-p ${className}`}>{money(v, ccy)}</span>
 );
 
-export function ChangeLine({ change, range, invert }: { change: Change; range: Range; invert?: boolean }) {
+export function ChangeLine({ change, range, invert, ccy }: { change: Change; range: Range; invert?: boolean; ccy?: string }) {
   const up = change.amount >= 0;
   const good = invert ? !up : up;
   const flat = Math.abs(change.amount) < 0.005;
@@ -17,7 +18,7 @@ export function ChangeLine({ change, range, invert }: { change: Change; range: R
     <div className="change">
       <span className={flat ? 'muted' : good ? 'pos' : 'neg'} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
         {!flat && <span style={{ width: 16, height: 16, display: 'inline-grid' }}>{up ? <Icon.up /> : <Icon.down />}</span>}
-        <span className="amt num amt-p">{money(Math.abs(change.amount))}</span>
+        <span className="amt num amt-p">{money(Math.abs(change.amount), ccy)}</span>
         {change.pct !== null && <span className="num">({pct(Math.abs(change.pct))})</span>}
       </span>
       <span className="period">{RANGE_LABEL[range]}</span>
@@ -50,7 +51,7 @@ export function Avatar({ name }: { name: string }) {
 /** Short label for a holding: its ticker, or initials of its name (e.g. "Target Date 2055 Trust" -> "TD"). */
 export const badge = (symbol: string | undefined, name: string) => {
   if (symbol) return symbol.slice(0, 5).toUpperCase();
-  if (name === 'Cash') return '$';
+  if (name === 'Cash') return 'CASH';
   const words = name.replace(/[^A-Za-z0-9& ]/g, ' ').split(/\s+/).filter((w) => w && !/^\d+$/.test(w) && !['FUND', 'TRUST', 'INDEX', 'THE', 'OF'].includes(w.toUpperCase()));
   return (words.slice(0, 3).map((w) => w[0]).join('') || name.slice(0, 2)).toUpperCase();
 };

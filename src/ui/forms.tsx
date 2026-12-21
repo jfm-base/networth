@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { allocationOf, allocationTotal, round2, singleClass } from '../core/calc';
 import { today } from '../core/dates';
-import { money, parseNum } from '../core/format';
+import { CURRENCIES, currencySymbol, getBase, inputNum, money, parseNum } from '../core/format';
+import { accountCcy } from '../core/calc';
 import { fetchQuote, isMoneyMarket, KNOWN_TICKERS, lookupName } from '../core/prices';
 import { CATEGORY_LABEL, SUBTYPES, isLiability, type Account, type Allocation, type Category, type Holding, type ISODate } from '../core/types';
 import { useStore } from '../state/store';
@@ -15,11 +16,27 @@ const CAT_OPTIONS: { value: Category; label: string }[] = [
   { value: 'loan', label: 'Loan' },
 ];
 
-const MoneyInput = ({ value, onChange, autoFocus, placeholder = '0.00' }: { value: string; onChange: (s: string) => void; autoFocus?: boolean; placeholder?: string }) => (
-  <div className="input-money">
-    <input className="input num" inputMode="decimal" value={value} placeholder={placeholder} autoFocus={autoFocus} onChange={(e) => onChange(e.target.value)} />
-  </div>
-);
+/** Amount field showing the currency's symbol. Accepts "1,234.56" and "1.234,56". */
+const MoneyInput = ({ value, onChange, autoFocus, placeholder = '0', ccy }: { value: string; onChange: (s: string) => void; autoFocus?: boolean; placeholder?: string; ccy?: string }) => {
+  const sym = currencySymbol(ccy);
+  return (
+    <div className="input-money">
+      <span className="sym">{sym}</span>
+      <input className="input num" inputMode="decimal" value={value} placeholder={placeholder} autoFocus={autoFocus}
+        style={{ paddingLeft: 22 + sym.length * 9 }} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+};
+
+export function CurrencySelect({ value, onChange }: { value: string; onChange: (c: string) => void }) {
+  const known = CURRENCIES.some((c) => c.code === value);
+  return (
+    <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+      {!known && <option value={value}>{value}</option>}
+      {CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.code} · {c.name}</option>)}
+    </select>
+  );
+}
 
 /* ---------------- Account ---------------- */
 
@@ -33,8 +50,9 @@ export function AccountForm({ account, defaultCategory, onClose, onCreated }: {
   const [name, setName] = useState(account?.name ?? '');
   const [institution, setInstitution] = useState(account?.institution ?? '');
   const [tracking, setTracking] = useState<Account['tracking']>(account?.tracking ?? 'holdings');
-  const [balance, setBalance] = useState(account ? String(account.balance || '') : '');
-  const [limit, setLimit] = useState(account?.creditLimit ? String(account.creditLimit) : '');
+  const [currency, setCurrency] = useState(account ? accountCcy(account) : getBase());
+  const [balance, setBalance] = useState(account?.balance ? inputNum(account.balance) : '');
+  const [limit, setLimit] = useState(account?.creditLimit ? inputNum(account.creditLimit) : '');
   const [alloc, setAlloc] = useState<Allocation>(allocationOf(account?.allocation ?? { equity: 100 }));
   const [note, setNote] = useState(account?.note ?? '');
   const [closed, setClosed] = useState(!!account?.closed);
@@ -52,7 +70,7 @@ export function AccountForm({ account, defaultCategory, onClose, onCreated }: {
   const save = () => {
     if (!valid) return;
     const base = {
-      name: name.trim(), institution: institution.trim(), category, subtype,
+      name: name.trim(), institution: institution.trim(), category, subtype, currency,
       tracking: effTracking as Account['tracking'],
       allocation: isInv && effTracking === 'balance' ? alloc : undefined,
       creditLimit: category === 'credit' && !isNaN(parseNum(limit)) ? parseNum(limit) : undefined,
@@ -85,6 +103,12 @@ export function AccountForm({ account, defaultCategory, onClose, onCreated }: {
           {SUBTYPES[category].map((s) => <option key={s}>{s}</option>)}
         </select>
       </label>
+      <label className="field"><span className="lbl">Currency</span>
+        <CurrencySelect value={currency} onChange={setCurrency} />
+      </label>
+      {editing && currency !== accountCcy(account) && (
+        <p className="hint">Existing balances and history keep their numbers and are read as {currency} from now on. Use this to fix a wrong currency, not to convert.</p>
+      )}
       {isInv && (
         <div className="field"><span className="lbl">Track by</span>
           <Seg value={tracking} onChange={setTracking} options={[{ value: 'holdings', label: 'Individual holdings' }, { value: 'balance', label: 'Total balance only' }]} />
@@ -95,12 +119,12 @@ export function AccountForm({ account, defaultCategory, onClose, onCreated }: {
       )}
       {needsBalance && (
         <label className="field"><span className="lbl">{isLiability(category) ? 'Amount owed' : 'Current balance'}</span>
-          <MoneyInput value={balance} onChange={setBalance} />
+          <MoneyInput value={balance} onChange={setBalance} ccy={currency} />
         </label>
       )}
       {category === 'credit' && (
         <label className="field"><span className="lbl">Credit limit (optional)</span>
-          <MoneyInput value={limit} onChange={setLimit} placeholder="e.g. 15,000" />
+          <MoneyInput value={limit} onChange={setLimit} placeholder="optional" ccy={currency} />
         </label>
       )}
       {isInv && effTracking === 'balance' && <AllocationEditor value={alloc} onChange={setAlloc} />}
@@ -133,7 +157,8 @@ export function BalanceForm({ account, entry, onClose }: {
 }) {
   const { setBalance, setHistoricalValue, deleteSnapshot } = useStore.getState();
   const holdingsMode = account.tracking === 'holdings';
-  const [value, setValue] = useState(entry ? String(entry.value) : '');
+  const ccy = accountCcy(account);
+  const [value, setValue] = useState(entry ? inputNum(entry.value) : '');
   const [date, setDate] = useState<ISODate>(entry?.date ?? (holdingsMode ? '' : today()));
   const v = parseNum(value);
   const t = today();
@@ -151,10 +176,10 @@ export function BalanceForm({ account, entry, onClose }: {
 
   return (
     <Sheet title={entry ? 'Edit entry' : holdingsMode ? 'Add past value' : 'Update balance'} onClose={onClose}>
-      {!entry && !holdingsMode && <p className="hint" style={{ margin: '0 4px 14px' }}>Current: {money(account.balance)}. Pick an earlier date to fill in history.</p>}
+      {!entry && !holdingsMode && <p className="hint" style={{ margin: '0 4px 14px' }}>Current: {money(account.balance, ccy)}. Pick an earlier date to fill in history.</p>}
       {holdingsMode && <p className="hint" style={{ margin: '0 4px 14px' }}>Backfill the account's total on a past date, e.g. from an old statement. Today's value always comes from the holdings.</p>}
       <label className="field"><span className="lbl">{liability ? 'Amount owed' : 'Balance'}</span>
-        <MoneyInput value={value} onChange={setValue} autoFocus />
+        <MoneyInput value={value} onChange={setValue} autoFocus ccy={ccy} />
       </label>
       <label className="field"><span className="lbl">Date</span>
         <input className="input" type="date" value={date} max={holdingsMode ? undefined : t} onChange={(e) => setDate(e.target.value)} />
@@ -175,15 +200,18 @@ type HoldingKind = 'ticker' | 'other' | 'cash';
 export function HoldingForm({ accountId, holding, onClose }: { accountId: string; holding?: Holding; onClose: () => void }) {
   const { upsertHolding, deleteHolding } = useStore.getState();
   const apiKey = useStore((s) => s.settings.finnhubKey);
+  const account = useStore((s) => s.accounts.find((a) => a.id === accountId));
+  const acctCcy = account ? accountCcy(account) : getBase();
   const initialKind: HoldingKind = !holding ? 'ticker'
     : holding.symbol ? 'ticker' : holding.name === 'Cash' && holding.price === 1 ? 'cash' : 'other';
   const [kind, setKind] = useState<HoldingKind>(initialKind);
   const [symbol, setSymbol] = useState(holding?.symbol ?? '');
   const [name, setName] = useState(holding?.name ?? '');
-  const [sharesS, setSharesS] = useState(holding ? String(holding.shares) : '');
-  const [priceS, setPriceS] = useState(holding ? String(holding.price) : '');
+  const [sharesS, setSharesS] = useState(holding ? inputNum(holding.shares) : '');
+  const [priceS, setPriceS] = useState(holding ? inputNum(holding.price) : '');
+  const [ccy, setCcy] = useState(holding?.currency ?? acctCcy);
   const [priceSource, setPriceSource] = useState<Holding['priceSource']>(holding?.priceSource ?? (apiKey ? 'auto' : 'manual'));
-  const [costS, setCostS] = useState(holding?.costBasis ? String(holding.costBasis) : '');
+  const [costS, setCostS] = useState(holding?.costBasis ? inputNum(holding.costBasis) : '');
   const [alloc, setAlloc] = useState<Allocation>(holding?.allocation ?? singleClass('equity'));
   const [lookup, setLookup] = useState<'idle' | 'busy' | 'ok' | 'none'>('idle');
   const [lookupMsg, setLookupMsg] = useState('');
@@ -197,6 +225,7 @@ export function HoldingForm({ accountId, holding, onClose }: { accountId: string
     setSymbol(sym);
     const known = KNOWN_TICKERS[sym];
     if (known) {
+      setCcy('USD'); // the built-in list is US listings
       if (!name || !holding) setName(known.name);
       if (!holding) setAlloc(allocationOf(known.allocation));
     }
@@ -206,7 +235,8 @@ export function HoldingForm({ accountId, holding, onClose }: { accountId: string
     const [q, n] = await Promise.all([fetchQuote(sym, apiKey), known ? Promise.resolve(null) : lookupName(sym, apiKey)]);
     if (n && !name) setName(n);
     if (q.price) {
-      setPriceS(String(q.price)); setPriceSource('auto'); setLookup('ok'); setLookupMsg(`Latest price ${money(q.price)}`);
+      setPriceS(inputNum(q.price)); setPriceSource('auto'); setCcy('USD'); setLookup('ok');
+      setLookupMsg(`Latest price ${money(q.price, 'USD')} (US listing, priced in USD${acctCcy !== 'USD' ? `; converted to ${acctCcy} for the account` : ''})`);
     } else {
       setPriceSource('manual'); setLookup('none');
       setLookupMsg(`${q.error ?? 'No quote'}. Many mutual funds and 401(k) funds aren't covered, so enter the price manually.`);
@@ -222,12 +252,12 @@ export function HoldingForm({ accountId, holding, onClose }: { accountId: string
     if (!valid) return;
     const now = new Date().toISOString();
     const h: Omit<Holding, 'id'> & { id?: string } = kind === 'cash'
-      ? { id: holding?.id, accountId, name: 'Cash', shares: round2(shares), price: 1, priceSource: 'manual', priceUpdatedAt: now, allocation: singleClass('cash') }
+      ? { id: holding?.id, accountId, name: 'Cash', shares: round2(shares), price: 1, currency: undefined, priceSource: 'manual', priceUpdatedAt: now, allocation: singleClass('cash') }
       : {
           id: holding?.id, accountId,
           symbol: kind === 'ticker' ? symbol.trim().toUpperCase() : undefined,
           name: name.trim() || symbol.trim().toUpperCase(),
-          shares, price, priceSource: kind === 'ticker' ? priceSource : 'manual',
+          shares, price, currency: ccy !== acctCcy ? ccy : undefined, priceSource: kind === 'ticker' ? priceSource : 'manual',
           priceUpdatedAt: holding && holding.price === price ? holding.priceUpdatedAt : now,
           costBasis: !isNaN(cost) && cost > 0 ? cost : undefined,
           allocation: alloc,
@@ -243,7 +273,7 @@ export function HoldingForm({ accountId, holding, onClose }: { accountId: string
         <Seg value={kind} onChange={setKind} options={[{ value: 'ticker', label: 'Ticker' }, { value: 'other', label: 'No ticker' }, { value: 'cash', label: 'Cash' }]} />
       </div>
       {kind === 'cash' ? (
-        <label className="field"><span className="lbl">Cash amount</span><MoneyInput value={sharesS} onChange={setSharesS} autoFocus /></label>
+        <label className="field"><span className="lbl">Cash amount</span><MoneyInput value={sharesS} onChange={setSharesS} autoFocus ccy={acctCcy} /></label>
       ) : (
         <>
           {kind === 'ticker' && (
@@ -264,18 +294,22 @@ export function HoldingForm({ accountId, holding, onClose }: { accountId: string
               <input className="input num" inputMode="decimal" value={sharesS} onChange={(e) => setSharesS(e.target.value)} placeholder="0" />
             </label>
             <label className="field"><span className="lbl">Price per share</span>
-              <MoneyInput value={priceS} onChange={(s) => { setPriceS(s); if (kind === 'ticker' && lookup !== 'ok') setPriceSource('manual'); }} />
+              <MoneyInput value={priceS} ccy={ccy} onChange={(s) => { setPriceS(s); if (kind === 'ticker' && lookup !== 'ok') setPriceSource('manual'); }} />
             </label>
           </div>
+          <label className="field"><span className="lbl">Price currency</span>
+            <CurrencySelect value={ccy} onChange={setCcy} />
+          </label>
+          {ccy !== acctCcy && <p className="hint">Priced in {ccy}; counted in {acctCcy} for this account at the daily exchange rate.</p>}
           {kind === 'ticker' && (
             <div className="field"><span className="lbl">Price updates</span>
               <Seg value={priceSource} onChange={setPriceSource} options={[{ value: 'auto', label: 'Automatic' }, { value: 'manual', label: 'Manual' }]} />
               {priceSource === 'auto' && !apiKey && <p className="hint" style={{ marginTop: 8 }}>Needs a Finnhub API key (Settings). Until then the price stays as entered.</p>}
             </div>
           )}
-          {!isNaN(shares) && !isNaN(price) && <p className="hint">Value: <b>{money(round2(shares * price))}</b></p>}
+          {!isNaN(shares) && !isNaN(price) && <p className="hint">Value: <b>{money(round2(shares * price), ccy)}</b></p>}
           <label className="field"><span className="lbl">Total cost basis (optional)</span>
-            <MoneyInput value={costS} onChange={setCostS} placeholder="for gain/loss" />
+            <MoneyInput value={costS} onChange={setCostS} placeholder="for gain/loss" ccy={ccy} />
           </label>
           <AllocationEditor value={alloc} onChange={setAlloc} />
         </>

@@ -16,6 +16,11 @@ You enter balances yourself; nothing links to banks or brokerages.
   A holding can be split by percent (e.g. a target-date fund at 90/10).
 - **Backup**: automatic backups to a private GitHub repository (see below), plus versioned JSON
   export/restore and a CSV of all history for spreadsheets.
+- **Multiple currencies**: each account (and, if needed, each holding) has its own currency. Totals,
+  charts and allocation are shown in a reporting currency you can change at any time. History is
+  converted at each day's exchange rate (ECB reference rates via the free Frankfurter API, cached
+  on the device). Numbers and dates follow the device locale, or a format chosen in Settings, and
+  amounts can be typed as `1,234.56` or `1.234,56`.
 - Dark mode, a "hide amounts" privacy toggle, and offline support.
 
 ## Data and privacy
@@ -54,7 +59,8 @@ Pushing to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`.
 
 ```
 src/core/    Pure TypeScript, no UI: data model, snapshot history, net worth and allocation math,
-             price fetching, backup format, sample data. Covered by tests (calc.test.ts).
+             currency conversion (fx.ts), price fetching, backup format, sample data.
+             Covered by tests (*.test.ts).
 src/state/   Zustand store persisted to IndexedDB; every mutation records today's snapshot.
 src/ui/      React screens, forms and SVG charts.
 ```
@@ -63,5 +69,5 @@ src/ui/      React screens, forms and SVG charts.
 
 - **Capacitor** can wrap this app as-is into an iOS app (needs Xcode or a cloud build).
 - **Native Swift**: `src/core/types.ts` is the data model and `src/core/io.ts` defines the
-  versioned backup format (`schemaVersion`), so a Swift app can import an exported backup with full history.
+  versioned backup format (`schemaVersion`, now 2: v1 files are read as all-USD), so a Swift app can import an exported backup with full history.
   The fixture in `src/core/calc.test.ts` has known answers a port should reproduce exactly.

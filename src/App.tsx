@@ -1,4 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { currenciesInUse, earliestDate } from './core/calc';
+import { today } from './core/dates';
+import { setFormat } from './core/format';
+import { missingCurrencies } from './core/fx';
+import { useFxStore } from './state/fx';
 import type { Range } from './core/dates';
 import type { Category } from './core/types';
 import { backupToGitHub } from './state/backup';
@@ -27,6 +32,14 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => parse(location.hash));
   const hydrated = useStore((s) => s.hydrated);
   const hide = useStore((s) => !!s.settings.hideAmounts);
+  const base = useStore((s) => s.settings.baseCurrency || 'USD');
+  const locale = useStore((s) => s.settings.locale);
+  // Set before children render so every amount and date uses the current choice.
+  useMemo(() => setFormat({ locale, base }), [locale, base]);
+  const ccyKey = useStore((s) => currenciesInUse(s, base).sort().join(','));
+  const fxTable = useFxStore((s) => s.table);
+  const fxLoading = useFxStore((s) => s.loading);
+  const missingFx = missingCurrencies(fxTable, ccyKey.split(','));
   const accountName = useStore((s) => (route.name === 'account' ? s.accounts.find((a) => a.id === route.id)?.name : undefined));
   const [range, setRange] = useState<Range>('1M');
   const [adding, setAdding] = useState<null | { category?: Category }>(null);
@@ -67,6 +80,20 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [hydrated, refresh]);
 
+  // Exchange rates: on launch, when a new currency appears, and when returning to the app (refreshes if stale).
+  useEffect(() => {
+    if (!hydrated) return;
+    const go = () => {
+      const st = useStore.getState();
+      const b = st.settings.baseCurrency || 'USD';
+      useFxStore.getState().ensure(currenciesInUse(st, b), earliestDate(st, st.accounts) ?? today());
+    };
+    go();
+    const onVis = () => document.visibilityState === 'visible' && go();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [hydrated, ccyKey]);
+
   // Automatic GitHub backup: on launch, ~20s after any change, and when the app goes to the background.
   useEffect(() => {
     if (!hydrated) return;
@@ -106,6 +133,11 @@ export default function App() {
         </div>
       </header>
 
+      {missingFx.length > 0 && route.name !== 'settings' && (
+        <div className="banner" style={{ marginTop: 8 }}>
+          {fxLoading ? 'Loading exchange rates…' : <>No exchange rates yet for {missingFx.join(', ')}, so those amounts count 1:1 in totals. <a className="link" href="#/settings">Check Settings</a></>}
+        </div>
+      )}
       {route.name === 'home' && <NetWorthScreen range={range} setRange={setRange} onAdd={(c) => setAdding({ category: c })} />}
       {route.name === 'investments' && <InvestmentsScreen range={range} setRange={setRange} onAdd={() => setAdding({ category: 'investment' })} onRefresh={() => refresh()} refreshing={refreshing} />}
       {route.name === 'settings' && <SettingsScreen />}

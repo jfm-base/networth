@@ -3,7 +3,9 @@ import { createJSONStorage, persist, type StateStorage } from 'zustand/middlewar
 import { del, get, set } from 'idb-keyval';
 import { currentSnapshot, round2, upsertSnapshot } from '../core/calc';
 import { today } from '../core/dates';
-import { deviceSettings, fromBackup } from '../core/io';
+import { deviceSettings, fromBackup, migrate } from '../core/io';
+import { guessCurrency } from '../core/format';
+import { getFx } from './fx';
 import { fetchQuotes } from '../core/prices';
 import { sampleData, withoutSample } from '../core/sample';
 import { emptyData, type Account, type AppData, type Holding, type ISODate, type Settings } from '../core/types';
@@ -45,7 +47,7 @@ export type Store = AppData & Actions & { hydrated: boolean };
 const snapToday = (d: AppData, accountId: string): AppData['snapshots'] => {
   const a = d.accounts.find((x) => x.id === accountId);
   if (!a) return d.snapshots;
-  return { ...d.snapshots, [a.id]: upsertSnapshot(d.snapshots[a.id], currentSnapshot(d, a)) };
+  return { ...d.snapshots, [a.id]: upsertSnapshot(d.snapshots[a.id], currentSnapshot(d, a, getFx())) };
 };
 
 const dataOf = (s: Store): AppData => ({ accounts: s.accounts, holdings: s.holdings, snapshots: s.snapshots, settings: s.settings });
@@ -193,15 +195,22 @@ export const useStore = create<Store>()(
       },
 
       resetAll() {
-        setState({ ...emptyData(), settings: deviceSettings(getState().settings) });
+        const { baseCurrency, locale } = getState().settings;
+        setState({ ...emptyData(), settings: { ...deviceSettings(getState().settings), baseCurrency, locale } });
       },
     }),
     {
       name: 'networth-data',
-      version: 1,
+      version: 2,
+      migrate: (persisted, version) => migrate(version, persisted) as unknown as Store,
       storage: createJSONStorage(() => idbStorage),
       partialize: (s) => dataOf(s),
       onRehydrateStorage: () => () => {
+        const s = useStore.getState();
+        // New installs start in the device's home currency; existing data is migrated to USD.
+        if (!s.settings.baseCurrency) {
+          useStore.setState({ settings: { ...s.settings, baseCurrency: s.accounts.length ? 'USD' : guessCurrency() } });
+        }
         useStore.setState({ hydrated: true });
       },
     },

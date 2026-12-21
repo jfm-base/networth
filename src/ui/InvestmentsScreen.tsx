@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import {
-  accountValue, activeAccounts, aggregateHoldings, allocationNow, allocationSeries, changeOf, series, type SeriesPoint,
+  accountCcy, accountValue, accountValueBase, activeAccounts, aggregateHoldings, allocationNow, allocationSeries, changeOf, series, type SeriesPoint,
 } from '../core/calc';
 import { formatDate, timeAgo, type Range } from '../core/dates';
 import { money, pct, shares as fmtShares } from '../core/format';
 import { ASSET_CLASSES, ASSET_CLASS_LABEL, type AssetClass } from '../core/types';
+import { useFx } from '../state/fx';
 import { useData } from '../state/store';
 import { AllocationHistory, AreaChart, Donut } from './charts';
 import { AllocBar, Avatar, ChangeLine, Money, RangePicker, badge } from './common';
@@ -13,14 +14,15 @@ export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshin
   range: Range; setRange: (r: Range) => void; onAdd: () => void; onRefresh: () => void; refreshing: boolean;
 }) {
   const data = useData();
+  const fx = useFx();
   const [scrub, setScrub] = useState<SeriesPoint | null>(null);
   const [selected, setSelected] = useState<AssetClass | null>(null);
   const [showAll, setShowAll] = useState(false);
   const inv = useMemo(() => activeAccounts(data).filter((a) => a.category === 'investment'), [data]);
-  const pts = useMemo(() => series(data, inv, range), [data, inv, range]);
-  const alloc = useMemo(() => allocationNow(data, inv), [data, inv]);
-  const allocHist = useMemo(() => allocationSeries(data, inv, range), [data, inv, range]);
-  const top = useMemo(() => aggregateHoldings(data, inv), [data, inv]);
+  const pts = useMemo(() => series(data, inv, range, { fx }), [data, inv, range, fx]);
+  const alloc = useMemo(() => allocationNow(data, inv, fx), [data, inv, fx]);
+  const allocHist = useMemo(() => allocationSeries(data, inv, range, fx), [data, inv, range, fx]);
+  const top = useMemo(() => aggregateHoldings(data, inv, fx), [data, inv, fx]);
 
   if (!inv.length) {
     return (
@@ -82,17 +84,18 @@ export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshin
       <div className="card">
         <div className="card-head"><h2>By account</h2></div>
         {inv.map((a) => {
-          const v = accountValue(data, a);
+          const v = accountValueBase(data, a, fx);
+          const ccy = accountCcy(a);
           return (
             <button key={a.id} className="row" onClick={() => (location.hash = `#/account/${a.id}`)}>
               <Avatar name={a.institution || a.name} />
               <div className="main">
                 <div className="title">{a.name}</div>
-                <div className="subtitle"><span>{a.subtype}</span><AllocBar dollars={allocationNow(data, [a])} thin /></div>
+                <div className="subtitle"><span>{a.subtype}</span><AllocBar dollars={allocationNow(data, [a], fx)} thin /></div>
               </div>
               <div className="end">
                 <div className="v"><Money v={v} /></div>
-                <div className="s">{pct(total ? v / total : 0)} of portfolio</div>
+                <div className="s">{ccy !== fx.base && <span className="amt-p">{money(accountValue(data, a, fx), ccy)} · </span>}{pct(total ? v / total : 0)}</div>
               </div>
             </button>
           );

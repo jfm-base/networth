@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
-  accountChange, accountValue, activeAccounts, byCategory, changeOf, round2, series, totals, type SeriesPoint,
+  accountCcy, accountChange, accountValue, accountValueBase, activeAccounts, byCategory, changeOf, round2, series, totals, type SeriesPoint,
 } from '../core/calc';
 import { formatDate, timeAgo, type Range } from '../core/dates';
 import { money, pct } from '../core/format';
 import { CATEGORY_LABEL, isLiability, type Account, type AppData, type Category } from '../core/types';
+import { useFx } from '../state/fx';
 import { useData, useStore } from '../state/store';
+import type { Fx } from '../core/fx';
 import { AreaChart } from './charts';
 import { Avatar, ChangeLine, Money, RangePicker } from './common';
 import { Icon } from './icons';
@@ -21,6 +23,7 @@ const GROUP_ORDER: Category[] = ['cash', 'investment', 'property', 'credit', 'lo
 
 export function NetWorthScreen({ onAdd, range, setRange }: { onAdd: (c?: Category) => void; range: Range; setRange: (r: Range) => void }) {
   const data = useData();
+  const fx = useFx();
   const [filter, setFilter] = useState<Filter>('net');
   const [scrub, setScrub] = useState<SeriesPoint | null>(null);
   const [showClosed, setShowClosed] = useState(false);
@@ -34,11 +37,11 @@ export function NetWorthScreen({ onAdd, range, setRange }: { onAdd: (c?: Categor
 
   // Debts are shown as positive "amount owed" in their own view.
   const pts = useMemo(() => {
-    const s = series(data, scoped, range);
+    const s = series(data, scoped, range, { fx });
     return filter === 'debts' ? s.map((p) => ({ ...p, value: -p.value })) : s;
-  }, [data, scoped, range, filter]);
+  }, [data, scoped, range, filter, fx]);
   const change = changeOf(pts);
-  const t = totals(data, active);
+  const t = totals(data, active, fx);
   const current = pts.length ? pts[pts.length - 1].value : 0;
 
   if (!data.accounts.length) return <Welcome onAdd={() => onAdd()} />;
@@ -67,7 +70,7 @@ export function NetWorthScreen({ onAdd, range, setRange }: { onAdd: (c?: Categor
       )}
 
       {GROUP_ORDER.filter((c) => scoped.some((a) => a.category === c)).map((c) => (
-        <Group key={c} data={data} category={c} accounts={byCategory(scoped, c)} range={range} totals={t} />
+        <Group key={c} data={data} fx={fx} category={c} accounts={byCategory(scoped, c)} range={range} totals={t} />
       ))}
 
       {filter === 'net' && (
@@ -83,7 +86,7 @@ export function NetWorthScreen({ onAdd, range, setRange }: { onAdd: (c?: Categor
           </button>
           {showClosed && (
             <div className="card">
-              {closed.map((a) => <AccountRow key={a.id} data={data} a={a} />)}
+              {closed.map((a) => <AccountRow key={a.id} data={data} fx={fx} a={a} />)}
             </div>
           )}
         </>
@@ -92,12 +95,12 @@ export function NetWorthScreen({ onAdd, range, setRange }: { onAdd: (c?: Categor
   );
 }
 
-function Group({ data, category, accounts, range, totals: t }: {
-  data: AppData; category: Category; accounts: Account[]; range: Range; totals: ReturnType<typeof totals>;
+function Group({ data, fx, category, accounts, range, totals: t }: {
+  data: AppData; fx: Fx; category: Category; accounts: Account[]; range: Range; totals: ReturnType<typeof totals>;
 }) {
   const liab = isLiability(category);
-  const total = round2(accounts.reduce((s, a) => s + accountValue(data, a), 0));
-  const pts = series(data, accounts, range);
+  const total = round2(accounts.reduce((s, a) => s + accountValueBase(data, a, fx), 0));
+  const pts = series(data, accounts, range, { fx });
   const ch = changeOf(liab ? pts.map((p) => ({ ...p, value: -p.value })) : pts);
   const share = liab ? (t.liabilities ? total / t.liabilities : 0) : (t.assets ? total / t.assets : 0);
   const up = ch.amount >= 0;
@@ -120,14 +123,16 @@ function Group({ data, category, accounts, range, totals: t }: {
           <div className="share">{pct(share, 0)} of {liab ? 'liabilities' : 'assets'}</div>
         </div>
       </div>
-      {accounts.map((a) => <AccountRow key={a.id} data={data} a={a} range={range} />)}
+      {accounts.map((a) => <AccountRow key={a.id} data={data} fx={fx} a={a} range={range} />)}
     </div>
   );
 }
 
-function AccountRow({ data, a, range }: { data: AppData; a: Account; range?: Range }) {
-  const v = accountValue(data, a);
-  const ch = range ? accountChange(data, a, range) : null;
+function AccountRow({ data, fx, a, range }: { data: AppData; fx: Fx; a: Account; range?: Range }) {
+  const ccy = accountCcy(a);
+  const foreign = ccy !== fx.base;
+  const v = accountValue(data, a, fx);
+  const ch = range ? accountChange(data, a, range, fx) : null;
   const updated = a.tracking === 'holdings'
     ? data.holdings.filter((h) => h.accountId === a.id).map((h) => h.priceUpdatedAt).sort().pop()
     : a.balanceUpdatedAt;
@@ -144,10 +149,12 @@ function AccountRow({ data, a, range }: { data: AppData; a: Account; range?: Ran
         </div>
       </div>
       <div className="end">
-        <div className="v"><Money v={v} /></div>
+        <div className="v"><Money v={v} ccy={ccy} /></div>
         <div className="s">
-          {ch && Math.abs(ch.amount) >= 0.005
-            ? <span className={(ch.amount >= 0) !== liab ? 'pos' : 'neg'}><span className="amt-p">{ch.amount >= 0 ? '+' : '−'}{money(Math.abs(ch.amount))}</span></span>
+          {foreign
+            ? <span className="amt-p">≈ {money(accountValueBase(data, a, fx))}</span>
+            : ch && Math.abs(ch.amount) >= 0.005
+            ? <span className={(ch.amount >= 0) !== liab ? 'pos' : 'neg'}><span className="amt-p">{ch.amount >= 0 ? '+' : '−'}{money(Math.abs(ch.amount), ccy)}</span></span>
             : timeAgo(updated)}
         </div>
       </div>

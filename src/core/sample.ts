@@ -15,11 +15,12 @@ export function sampleData(end = today()): AppData {
   const rand = rng(42);
   const now = new Date().toISOString();
   const acct = (id: string, p: Partial<Account>): Account => ({
-    id: SAMPLE_PREFIX + id, name: '', institution: '', category: 'cash', subtype: 'Checking',
+    id: SAMPLE_PREFIX + id, name: '', institution: '', category: 'cash', subtype: 'Checking', currency: 'USD',
     tracking: 'balance', balance: 0, createdAt: now, balanceUpdatedAt: now, ...p,
   });
   const accounts: Account[] = [
     acct('chk', { name: 'Everyday Checking', institution: 'Chase', subtype: 'Checking', balance: 6131.89 }),
+    acct('giro', { name: 'Girokonto', institution: 'Sparkasse', subtype: 'Checking', currency: 'EUR', balance: 4200 }),
     acct('sav', { name: 'High-Yield Savings', institution: 'Ally', subtype: 'Savings', balance: 15200 }),
     acct('roth', { name: 'Roth IRA', institution: 'Schwab', category: 'investment', subtype: 'Roth IRA', tracking: 'holdings' }),
     acct('401k', { name: 'Employer 401(k)', institution: 'Fidelity', category: 'investment', subtype: '401(k)', tracking: 'holdings' }),
@@ -59,6 +60,7 @@ export function sampleData(end = today()): AppData {
   };
   const bal: Record<string, number[]> = {
     chk: balanceTrail(6131.89, 0, 1800),
+    giro: balanceTrail(4200, 20, 600),
     sav: balanceTrail(15200, 160, 40),
     '529': balanceTrail(1782.23, 25, 20),
     home: balanceTrail(520000, 600, 200),

@@ -1,21 +1,39 @@
 import { dateGrid, rangeStart, today, type Range } from './dates';
+import { convert, identityFx, type Fx } from './fx';
 import {
   ASSET_CLASSES, isLiability,
   type Account, type Allocation, type AppData, type AssetClass, type Category, type Holding,
   type HoldingSnap, type ISODate, type Snapshot,
 } from './types';
 
+/*
+ * Currency model
+ * - Every account has a currency; its balance, snapshots and history are in it ("native").
+ * - A holding is priced in its own currency if set, else the account's.
+ * - Totals across accounts (net worth, groups, allocation) are converted into
+ *   fx.base. Historical points convert at that day's rate, so past net worth
+ *   reads as it was worth in the reporting currency at the time.
+ */
+
 export const round2 = (n: number) => Math.round(n * 100) / 100;
 
+export const accountCcy = (a: Pick<Account, 'currency'>) => a.currency || 'USD';
+export const holdingCcy = (h: Pick<Holding, 'currency'>, a: Pick<Account, 'currency'>) => h.currency || accountCcy(a);
+
+/** Value of a holding in its own currency. */
 export const holdingValue = (h: Pick<Holding, 'shares' | 'price'>) => round2(h.shares * h.price);
 
 export const holdingsOf = (data: AppData, accountId: string) => data.holdings.filter((h) => h.accountId === accountId);
 
-/** Current value of an account (positive; liabilities are amounts owed). */
-export const accountValue = (data: AppData, a: Account): number =>
+/** Current value of an account in its own currency (positive; liabilities are amounts owed). */
+export const accountValue = (data: AppData, a: Account, fx: Fx = identityFx()): number =>
   a.tracking === 'holdings'
-    ? round2(holdingsOf(data, a.id).reduce((s, h) => s + holdingValue(h), 0))
+    ? round2(holdingsOf(data, a.id).reduce((s, h) => s + convert(fx, holdingValue(h), holdingCcy(h, a), accountCcy(a)), 0))
     : a.balance;
+
+/** Current value of an account in the reporting currency. */
+export const accountValueBase = (data: AppData, a: Account, fx: Fx): number =>
+  round2(convert(fx, accountValue(data, a, fx), accountCcy(a), fx.base));
 
 /** Value with sign applied: liabilities count negative toward net worth. */
 export const signed = (a: Account, v: number) => (isLiability(a.category) ? -v : v);
@@ -32,12 +50,12 @@ export const allocationTotal = (a: Allocation) => ASSET_CLASSES.reduce((s, c) =>
 export const holdingSnaps = (holdings: Holding[]): HoldingSnap[] =>
   holdings.map((h) => ({
     holdingId: h.id, symbol: h.symbol, name: h.name, shares: h.shares, price: h.price,
-    value: holdingValue(h), allocation: { ...h.allocation },
+    value: holdingValue(h), currency: h.currency, allocation: { ...h.allocation },
   }));
 
 /** Build today's snapshot for an account from its current state. */
-export const currentSnapshot = (data: AppData, a: Account, date: ISODate = today()): Snapshot => {
-  const snap: Snapshot = { accountId: a.id, date, value: accountValue(data, a) };
+export const currentSnapshot = (data: AppData, a: Account, fx: Fx = identityFx(), date: ISODate = today()): Snapshot => {
+  const snap: Snapshot = { accountId: a.id, date, value: accountValue(data, a, fx) };
   if (a.tracking === 'holdings') snap.holdings = holdingSnaps(holdingsOf(data, a.id));
   return snap;
 };
@@ -60,7 +78,7 @@ const lastAtOrBefore = (list: Snapshot[], d: ISODate): number => {
   return ans;
 };
 
-/** Value of an account on a date: latest snapshot on or before it (carried forward), 0 before the first. */
+/** Value of an account on a date in its own currency: latest snapshot on or before it, 0 before the first. */
 export const valueOn = (data: AppData, accountId: string, d: ISODate): number => {
   const list = data.snapshots[accountId];
   if (!list?.length) return 0;
@@ -79,20 +97,32 @@ export const earliestDate = (data: AppData, accounts: Account[]): ISODate | unde
 
 export interface SeriesPoint { date: ISODate; value: number }
 
+export interface SeriesOptions {
+  fx?: Fx;
+  end?: ISODate;
+  /** For a single account: don't draw the empty period before it was first recorded. */
+  clipToFirst?: boolean;
+  /** Keep values in the accounts' own currency (only meaningful for one account). */
+  native?: boolean;
+}
+
 /**
- * Time series of the signed sum of `accounts` over a range. The last point uses
- * live current values so the chart always ends at what the list shows.
+ * Time series of the signed sum of `accounts` over a range, in the reporting
+ * currency (or native). The last point uses live values so the chart always ends
+ * at what the list shows.
  */
-export const series = (data: AppData, accounts: Account[], range: Range, end: ISODate = today(), clipToFirst = false): SeriesPoint[] => {
+export const series = (data: AppData, accounts: Account[], range: Range, opts: SeriesOptions = {}): SeriesPoint[] => {
+  const { fx = identityFx(), end = today(), clipToFirst = false, native = false } = opts;
   const earliest = earliestDate(data, accounts);
   let start = rangeStart(range, end, earliest);
-  // For a single account, don't draw the empty period before it was first recorded.
   if (clipToFirst && earliest && earliest > start) start = earliest;
   const grid = dateGrid(start, end);
   return grid.map((date, i) => {
     const last = i === grid.length - 1;
-    const value = accounts.reduce(
-      (s, a) => s + signed(a, last ? accountValue(data, a) : valueOn(data, a.id, date)), 0);
+    const value = accounts.reduce((s, a) => {
+      const v = last ? accountValue(data, a, fx) : valueOn(data, a.id, date);
+      return s + signed(a, native ? v : convert(fx, v, accountCcy(a), fx.base, last ? undefined : date));
+    }, 0);
     return { date, value: round2(value) };
   });
 };
@@ -105,13 +135,13 @@ export const changeOf = (pts: SeriesPoint[]): Change => {
   return { amount, pct: first !== 0 ? amount / Math.abs(first) : null };
 };
 
-/** Change in a single account's (unsigned) value across the range. */
-export const accountChange = (data: AppData, a: Account, range: Range, end: ISODate = today()): Change => {
+/** Change in a single account's (unsigned) value across the range, in its own currency. */
+export const accountChange = (data: AppData, a: Account, range: Range, fx: Fx = identityFx(), end: ISODate = today()): Change => {
   const firstDate = data.snapshots[a.id]?.[0]?.date;
   let start = rangeStart(range, end, firstDate);
-  if (firstDate && firstDate > start) start = firstDate; // measure from the first entry, not from $0
+  if (firstDate && firstDate > start) start = firstDate; // measure from the first entry, not from 0
   const first = valueOn(data, a.id, start);
-  const last = accountValue(data, a);
+  const last = accountValue(data, a, fx);
   const amount = round2(last - first);
   return { amount, pct: first !== 0 ? amount / Math.abs(first) : null };
 };
@@ -120,10 +150,11 @@ export const activeAccounts = (data: AppData) => data.accounts.filter((a) => !a.
 export const byCategory = (accounts: Account[], c: Category) => accounts.filter((a) => a.category === c);
 
 export interface Totals { assets: number; liabilities: number; netWorth: number }
-export const totals = (data: AppData, accounts: Account[] = activeAccounts(data)): Totals => {
+/** Current totals in the reporting currency. */
+export const totals = (data: AppData, accounts: Account[] = activeAccounts(data), fx: Fx = identityFx()): Totals => {
   let assets = 0, liabilities = 0;
   for (const a of accounts) {
-    const v = accountValue(data, a);
+    const v = accountValueBase(data, a, fx);
     if (isLiability(a.category)) liabilities += v; else assets += v;
   }
   return { assets: round2(assets), liabilities: round2(liabilities), netWorth: round2(assets - liabilities) };
@@ -131,6 +162,7 @@ export const totals = (data: AppData, accounts: Account[] = activeAccounts(data)
 
 /* ---------------- Asset allocation (investment accounts only) ---------------- */
 
+/** Amount per asset class, in one currency. */
 export type AllocationDollars = Record<AssetClass, number>;
 
 const zeroDollars = (): AllocationDollars => ({ equity: 0, fixedIncome: 0, cash: 0, alternatives: 0 });
@@ -140,29 +172,29 @@ const addSplit = (into: AllocationDollars, value: number, alloc: Allocation) => 
   for (const c of ASSET_CLASSES) into[c] += (value * (alloc[c] || 0)) / total;
 };
 
-/** Current dollars per asset class across the given investment accounts. */
-export const allocationNow = (data: AppData, accounts: Account[]): AllocationDollars => {
+/** Current amount per asset class across the given investment accounts, in `target` (default: reporting currency). */
+export const allocationNow = (data: AppData, accounts: Account[], fx: Fx = identityFx(), target: string = fx.base): AllocationDollars => {
   const out = zeroDollars();
   for (const a of accounts) {
     if (a.category !== 'investment') continue;
     if (a.tracking === 'holdings') {
-      for (const h of holdingsOf(data, a.id)) addSplit(out, holdingValue(h), h.allocation);
+      for (const h of holdingsOf(data, a.id)) addSplit(out, convert(fx, holdingValue(h), holdingCcy(h, a), target), h.allocation);
     } else {
-      addSplit(out, a.balance, allocationOf(a.allocation ?? { equity: 100 }));
+      addSplit(out, convert(fx, a.balance, accountCcy(a), target), allocationOf(a.allocation ?? { equity: 100 }));
     }
   }
   return out;
 };
 
 /**
- * Dollars per class for one account on a date, from its snapshots. Uses the mix
- * from the latest snapshot on/before the date that has holdings (or the first
+ * Amount per class for one account on a date, in the reporting currency. Uses the
+ * mix from the latest snapshot on/before the date that has holdings (or the first
  * one after it, for backfilled balance-only history), scaled to that day's value.
  */
-export const accountAllocationOn = (data: AppData, a: Account, d: ISODate): AllocationDollars => {
+export const accountAllocationOn = (data: AppData, a: Account, d: ISODate, fx: Fx = identityFx()): AllocationDollars => {
   const out = zeroDollars();
   const list = data.snapshots[a.id] ?? [];
-  const value = valueOn(data, a.id, d);
+  const value = convert(fx, valueOn(data, a.id, d), accountCcy(a), fx.base, d);
   if (!value) return out;
   if (a.tracking !== 'holdings') {
     addSplit(out, value, allocationOf(a.allocation ?? { equity: 100 }));
@@ -172,15 +204,13 @@ export const accountAllocationOn = (data: AppData, a: Account, d: ISODate): Allo
   let mixSource: Snapshot | undefined;
   for (let j = i; j >= 0; j--) if (list[j].holdings?.length) { mixSource = list[j]; break; }
   if (!mixSource) mixSource = list.find((s) => s.holdings?.length);
+  const mix = zeroDollars();
   if (!mixSource?.holdings) {
     // No holdings history at all: fall back to current holdings' mix.
-    const cur = allocationNow(data, [a]);
-    const t = ASSET_CLASSES.reduce((s, c) => s + cur[c], 0);
-    if (t) for (const c of ASSET_CLASSES) out[c] = (value * cur[c]) / t;
-    return out;
+    Object.assign(mix, allocationNow(data, [a], fx));
+  } else {
+    for (const h of mixSource.holdings) addSplit(mix, convert(fx, h.value, h.currency || accountCcy(a), fx.base, d), h.allocation);
   }
-  const mix = zeroDollars();
-  for (const h of mixSource.holdings) addSplit(mix, h.value, h.allocation);
   const t = ASSET_CLASSES.reduce((s, c) => s + mix[c], 0);
   if (t) for (const c of ASSET_CLASSES) out[c] = (value * mix[c]) / t;
   return out;
@@ -189,15 +219,15 @@ export const accountAllocationOn = (data: AppData, a: Account, d: ISODate): Allo
 export interface AllocationPoint { date: ISODate; dollars: AllocationDollars; total: number }
 
 /** Allocation over time at monthly-ish steps (end of each grid step), last point = live. */
-export const allocationSeries = (data: AppData, accounts: Account[], range: Range, end: ISODate = today()): AllocationPoint[] => {
+export const allocationSeries = (data: AppData, accounts: Account[], range: Range, fx: Fx = identityFx(), end: ISODate = today()): AllocationPoint[] => {
   const inv = accounts.filter((a) => a.category === 'investment');
   const start = rangeStart(range, end, earliestDate(data, inv));
   const grid = dateGrid(start, end, 12);
   return grid.map((date, i) => {
-    const dollars = i === grid.length - 1 ? allocationNow(data, inv) : zeroDollars();
+    const dollars = i === grid.length - 1 ? allocationNow(data, inv, fx) : zeroDollars();
     if (i !== grid.length - 1) {
       for (const a of inv) {
-        const part = accountAllocationOn(data, a, date);
+        const part = accountAllocationOn(data, a, date, fx);
         for (const c of ASSET_CLASSES) dollars[c] += part[c];
       }
     }
@@ -207,26 +237,40 @@ export const allocationSeries = (data: AppData, accounts: Account[], range: Rang
 };
 
 export interface AggregatedHolding {
-  key: string; symbol?: string; name: string; shares: number; value: number; price: number;
+  key: string; symbol?: string; name: string; shares: number;
+  /** In the reporting currency. */
+  value: number;
+  /** Price in the holding's own currency. */
+  price: number; currency: string;
   accounts: string[]; allocation: Allocation;
 }
 
-/** Holdings merged across accounts by ticker (or name when there is no ticker). */
-export const aggregateHoldings = (data: AppData, accounts: Account[]): AggregatedHolding[] => {
-  const ids = new Set(accounts.filter((a) => a.category === 'investment').map((a) => a.id));
+/** Holdings merged across accounts by ticker (or name when there is no ticker); values in the reporting currency. */
+export const aggregateHoldings = (data: AppData, accounts: Account[], fx: Fx = identityFx()): AggregatedHolding[] => {
+  const byId = new Map(accounts.filter((a) => a.category === 'investment').map((a) => [a.id, a]));
   const map = new Map<string, AggregatedHolding>();
   for (const h of data.holdings) {
-    if (!ids.has(h.accountId)) continue;
-    const key = (h.symbol || h.name).toUpperCase();
-    const acct = data.accounts.find((a) => a.id === h.accountId)?.name ?? '';
+    const a = byId.get(h.accountId);
+    if (!a) continue;
+    const ccy = holdingCcy(h, a);
+    const key = `${(h.symbol || h.name).toUpperCase()}|${ccy}`;
+    const v = convert(fx, holdingValue(h), ccy, fx.base);
     const cur = map.get(key);
-    const v = holdingValue(h);
     if (cur) {
       cur.shares += h.shares; cur.value += v;
-      if (!cur.accounts.includes(acct)) cur.accounts.push(acct);
+      if (!cur.accounts.includes(a.name)) cur.accounts.push(a.name);
     } else {
-      map.set(key, { key, symbol: h.symbol, name: h.name, shares: h.shares, value: v, price: h.price, accounts: [acct], allocation: h.allocation });
+      map.set(key, { key, symbol: h.symbol, name: h.name, shares: h.shares, value: v, price: h.price, currency: ccy, accounts: [a.name], allocation: h.allocation });
     }
   }
   return [...map.values()].sort((a, b) => b.value - a.value);
+};
+
+/** Every currency the data uses (accounts and holdings) plus the reporting currency. */
+export const currenciesInUse = (data: AppData, base: string): string[] => {
+  const s = new Set<string>([base]);
+  const byId = new Map(data.accounts.map((a) => [a.id, a]));
+  for (const a of data.accounts) s.add(accountCcy(a));
+  for (const h of data.holdings) { const a = byId.get(h.accountId); if (a) s.add(holdingCcy(h, a)); }
+  return [...s];
 };

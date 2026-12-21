@@ -14,10 +14,10 @@ import type { AppData } from './types';
 const fixture = (): AppData => ({
   settings: {},
   accounts: [
-    { id: 'chk', name: 'Checking', institution: 'Chase', category: 'cash', subtype: 'Checking', tracking: 'balance', balance: 5000, createdAt: '' },
-    { id: 'ira', name: 'Roth IRA', institution: 'Schwab', category: 'investment', subtype: 'Roth IRA', tracking: 'holdings', balance: 0, createdAt: '' },
-    { id: '401k', name: '401k', institution: 'Fidelity', category: 'investment', subtype: '401(k)', tracking: 'balance', balance: 10000, allocation: { equity: 80, fixedIncome: 20, cash: 0, alternatives: 0 }, createdAt: '' },
-    { id: 'cc', name: 'Card', institution: 'Chase', category: 'credit', subtype: 'Credit Card', tracking: 'balance', balance: 1000, createdAt: '' },
+    { id: 'chk', name: 'Checking', institution: 'Chase', category: 'cash', subtype: 'Checking', currency: 'USD', tracking: 'balance', balance: 5000, createdAt: '' },
+    { id: 'ira', name: 'Roth IRA', institution: 'Schwab', category: 'investment', subtype: 'Roth IRA', currency: 'USD', tracking: 'holdings', balance: 0, createdAt: '' },
+    { id: '401k', name: '401k', institution: 'Fidelity', category: 'investment', subtype: '401(k)', currency: 'USD', tracking: 'balance', balance: 10000, allocation: { equity: 80, fixedIncome: 20, cash: 0, alternatives: 0 }, createdAt: '' },
+    { id: 'cc', name: 'Card', institution: 'Chase', category: 'credit', subtype: 'Credit Card', currency: 'USD', tracking: 'balance', balance: 1000, createdAt: '' },
   ],
   holdings: [
     { id: 'h1', accountId: 'ira', symbol: 'VTI', name: 'VTI', shares: 10, price: 300, priceSource: 'auto', allocation: { equity: 100, fixedIncome: 0, cash: 0, alternatives: 0 } },
@@ -57,7 +57,7 @@ describe('values', () => {
 describe('series', () => {
   it('net worth over time, ending at live values', () => {
     const d = fixture();
-    const s = series(d, d.accounts, 'ALL', '2026-02-10');
+    const s = series(d, d.accounts, 'ALL', { end: '2026-02-10' });
     expect(s[0]).toEqual({ date: '2026-01-01', value: 4000 + 9000 - 500 });
     const jan20 = s.find((p) => p.date === '2026-01-20')!;
     expect(jan20.value).toBe(4000 + 5000 + 9000 - 500);
@@ -113,7 +113,7 @@ describe('backup', () => {
   });
   it('csv has a header and one row per entry', () => {
     const csv = historyCSV(fixture()).split('\n');
-    expect(csv[0]).toBe('date,account,institution,category,type,value');
+    expect(csv[0]).toBe('date,account,institution,category,type,currency,value');
     expect(csv.length).toBe(1 + 7);
   });
 });
