@@ -26,7 +26,7 @@ export const toBackup = (data: AppData): BackupFile => {
     app: APP_ID,
     schemaVersion: SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
-    data: { accounts: data.accounts, holdings: data.holdings, snapshots: data.snapshots, settings },
+    data: { accounts: data.accounts, holdings: data.holdings, snapshots: data.snapshots, flows: data.flows ?? {}, settings },
   };
 };
 

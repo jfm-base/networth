@@ -11,7 +11,7 @@ export type BackupOutcome = 'uploaded' | 'unchanged' | 'disabled';
 const dataHash = () => {
   const d = selectData(useStore.getState());
   // Turning encryption on or off (or changing the passphrase) counts as a change.
-  return contentHash(JSON.stringify([d.accounts, d.holdings, d.snapshots, d.settings.backupPassphrase ? contentHash(d.settings.backupPassphrase) : '']));
+  return contentHash(JSON.stringify([d.accounts, d.holdings, d.snapshots, d.flows, d.settings.backupPassphrase ? contentHash(d.settings.backupPassphrase) : '']));
 };
 
 /** The backup file's text: encrypted when a backup passphrase is set on this device. */

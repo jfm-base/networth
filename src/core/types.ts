@@ -140,6 +140,8 @@ export interface ReminderSettings extends ReminderSchedule {
 }
 
 export interface Settings {
+  /** Day contribution tracking began; earlier changes can't be split into contributions and growth. */
+  contributionsSince?: ISODate;
   /** Target asset allocation for investment accounts (percent per class). */
   targetAllocation?: Allocation;
   /** Drift, in percentage points, before a class is flagged. Default 5. */
@@ -169,7 +171,20 @@ export interface AppData {
   holdings: Holding[];
   /** Keyed by accountId, each list sorted ascending by date. */
   snapshots: Record<string, Snapshot[]>;
+  /** Money added to (+) or withdrawn from (−) investment accounts. Keyed by accountId, sorted by date. */
+  flows?: Record<string, Flow[]>;
   settings: Settings;
 }
 
-export const emptyData = (): AppData => ({ accounts: [], holdings: [], snapshots: {}, settings: {} });
+/** A contribution (+) or withdrawal (−), in the account's currency. */
+export interface Flow {
+  id: string;
+  accountId: string;
+  date: ISODate;
+  amount: number;
+  /** 'update': entered in the update flow; 'manual': added on the account page. */
+  source: 'update' | 'manual';
+  note?: string;
+}
+
+export const emptyData = (): AppData => ({ accounts: [], holdings: [], snapshots: {}, flows: {}, settings: {} });

@@ -9,6 +9,8 @@ import { useData } from '../state/store';
 import { AreaChart } from './charts';
 import { AllocBar, ChangeLine, Money, RangePicker, badge } from './common';
 import { AccountForm, BalanceForm, HoldingForm } from './forms';
+import { FlowsCard, GrowthCard } from './Contributions';
+import { contributedSeries, growthSummary } from '../core/returns';
 
 export function AccountScreen({ id, range, setRange }: { id: string; range: Range; setRange: (r: Range) => void }) {
   const data = useData();
@@ -20,6 +22,9 @@ export function AccountScreen({ id, range, setRange }: { id: string; range: Rang
 
   const liab = a ? isLiability(a.category) : false;
   const pts = useMemo(() => (a ? series(data, [a], range, { fx, clipToFirst: true, native: true }).map((p) => ({ ...p, value: liab ? -p.value : p.value })) : []), [data, a, range, liab, fx]);
+  const isInv = a?.category === 'investment';
+  const growth = useMemo(() => (a && isInv ? growthSummary(data, [a], range, { fx, native: true }) : null), [data, a, isInv, range, fx]);
+  const putIn = useMemo(() => (a && isInv && (data.flows?.[a.id]?.length ?? 0) > 0 ? contributedSeries(data, [a], range, { fx, native: true }) : undefined), [data, a, isInv, range, fx]);
   if (!a) return <div className="empty"><p>This account no longer exists.</p><a className="link" href="#/">Back</a></div>;
 
   const ccy = accountCcy(a);
@@ -41,7 +46,8 @@ export function AccountScreen({ id, range, setRange }: { id: string; range: Rang
         <ChangeLine change={scrub ? changeOf([pts[0], scrub]) : change} range={range} invert={liab} ccy={ccy} />
         {foreign && !scrub && <div className="muted amt-p" style={{ fontSize: 14, marginTop: 4 }}>≈ {money(accountValueBase(data, a, fx))} at today's rate</div>}
       </div>
-      <AreaChart points={pts} onScrub={setScrub} negative={liab} ccy={ccy} />
+      <AreaChart points={pts} onScrub={setScrub} negative={liab} ccy={ccy} reference={putIn} referenceLabel="Put in" />
+      {putIn && <div className="chart-legend"><i /> Value without growth: start value plus money put in</div>}
       <RangePicker value={range} onChange={setRange} />
 
       <div className="actions">
@@ -60,6 +66,9 @@ export function AccountScreen({ id, range, setRange }: { id: string; range: Rang
           <div className="util" style={{ width: '100%', height: 8 }}><i style={{ width: `${Math.min(100, (value / a.creditLimit) * 100)}%`, background: value / a.creditLimit > 0.3 ? 'var(--neg)' : 'var(--pos)' }} /></div>
         </div>
       ) : null}
+
+      {growth && growth.startValue + growth.endValue > 0 && <GrowthCard g={growth} range={range} ccy={ccy} />}
+      {isInv && <FlowsCard account={a} />}
 
       {alloc && allocTotal > 0 && (
         <div className="card">

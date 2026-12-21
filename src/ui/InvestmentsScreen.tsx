@@ -10,6 +10,8 @@ import { useData } from '../state/store';
 import { AllocationHistory, AreaChart, Donut } from './charts';
 import { AllocBar, Avatar, ChangeLine, Money, RangePicker, badge } from './common';
 import { TargetCard } from './TargetCard';
+import { GrowthCard } from './Contributions';
+import { contributedSeries, growthSummary } from '../core/returns';
 
 export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshing }: {
   range: Range; setRange: (r: Range) => void; onAdd: () => void; onRefresh: () => void; refreshing: boolean;
@@ -24,6 +26,9 @@ export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshin
   const alloc = useMemo(() => allocationNow(data, inv, fx), [data, inv, fx]);
   const allocHist = useMemo(() => allocationSeries(data, inv, range, fx), [data, inv, range, fx]);
   const top = useMemo(() => aggregateHoldings(data, inv, fx), [data, inv, fx]);
+  const growth = useMemo(() => growthSummary(data, inv, range, { fx }), [data, inv, range, fx]);
+  const hasFlows = inv.some((a) => (data.flows?.[a.id]?.length ?? 0) > 0);
+  const putIn = useMemo(() => (hasFlows ? contributedSeries(data, inv, range, { fx }) : undefined), [data, inv, range, fx, hasFlows]);
 
   if (!inv.length) {
     return (
@@ -47,8 +52,11 @@ export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshin
         <div className="value num amt-p">{money(scrub ? scrub.value : total)}</div>
         <ChangeLine change={scrub ? changeOf([pts[0], scrub]) : changeOf(pts)} range={range} />
       </div>
-      <AreaChart points={pts} onScrub={setScrub} />
+      <AreaChart points={pts} onScrub={setScrub} reference={putIn} referenceLabel="Put in" />
+      {putIn && <div className="chart-legend"><i /> Value without growth: start value plus money put in</div>}
       <RangePicker value={range} onChange={setRange} />
+
+      <GrowthCard g={growth} range={range} />
 
       {autoCount > 0 && (
         <div className="banner">

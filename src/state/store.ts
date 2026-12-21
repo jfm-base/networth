@@ -8,7 +8,7 @@ import { guessCurrency } from '../core/format';
 import { getFx } from './fx';
 import { fetchQuotes } from '../core/prices';
 import { sampleData, withoutSample } from '../core/sample';
-import { emptyData, type Account, type AppData, type Holding, type ISODate, type Settings } from '../core/types';
+import { emptyData, type Account, type AppData, type Flow, type Holding, type ISODate, type Settings } from '../core/types';
 
 const idbStorage: StateStorage = {
   getItem: async (k) => (await get<string>(k)) ?? null,
@@ -22,6 +22,12 @@ export const uid = () =>
 export interface RefreshResult { updated: number; failed: { symbol: string; error: string }[] }
 
 export type Undo = () => void;
+
+/** Insert or replace a flow, keeping each account's list sorted by date. */
+const putFlow = (flows: Record<string, Flow[]>, f: Flow): Record<string, Flow[]> => ({
+  ...flows,
+  [f.accountId]: [...(flows[f.accountId] ?? []).filter((x) => x.id !== f.id), f].sort((a, b) => a.date.localeCompare(b.date)),
+});
 
 /** Put `item` back at `index` (or the end) unless something with its id is already there. */
 const reinsert = <T extends { id: string }>(list: T[], item: T, index: number): T[] =>
@@ -37,6 +43,10 @@ interface Actions {
   /** Add or overwrite a historical total for a holdings account (no holdings detail). */
   setHistoricalValue(id: string, value: number, date: ISODate): void;
   deleteSnapshot(accountId: string, date: ISODate): Undo;
+  /** Record a contribution (+) or withdrawal (−). Returns its id. */
+  addFlow(f: Omit<Flow, 'id'>): string;
+  updateFlow(f: Flow, previousDate?: ISODate): void;
+  deleteFlow(accountId: string, id: string): Undo;
   /** Record today's value unchanged ("no change" in the update flow). */
   confirmAccount(id: string): void;
   upsertHolding(h: Omit<Holding, 'id'> & { id?: string }): string;
@@ -64,7 +74,7 @@ const snapToday = (d: AppData, accountId: string): AppData['snapshots'] => {
   return { ...d.snapshots, [a.id]: upsertSnapshot(d.snapshots[a.id], currentSnapshot(d, a, getFx())) };
 };
 
-const dataOf = (s: Store): AppData => ({ accounts: s.accounts, holdings: s.holdings, snapshots: s.snapshots, settings: s.settings });
+const dataOf = (s: Store): AppData => ({ accounts: s.accounts, holdings: s.holdings, snapshots: s.snapshots, flows: s.flows ?? {}, settings: s.settings });
 
 export const useStore = create<Store>()(
   persist(
@@ -97,13 +107,17 @@ export const useStore = create<Store>()(
         const account = before.accounts[index];
         const holdings = before.holdings.filter((h) => h.accountId === id);
         const snaps = before.snapshots[id];
+        const accountFlows = before.flows?.[id];
         setState((s) => {
           const snapshots = { ...s.snapshots };
           delete snapshots[id];
+          const flows = { ...s.flows };
+          delete flows[id];
           return {
             accounts: s.accounts.filter((a) => a.id !== id),
             holdings: s.holdings.filter((h) => h.accountId !== id),
             snapshots,
+            flows,
           };
         });
         return () => {
@@ -112,6 +126,7 @@ export const useStore = create<Store>()(
             accounts: reinsert(s.accounts, account, index),
             holdings: [...s.holdings, ...holdings.filter((h) => !s.holdings.some((x) => x.id === h.id))],
             snapshots: snaps ? { ...s.snapshots, [id]: snaps } : s.snapshots,
+            flows: accountFlows ? { ...s.flows, [id]: accountFlows } : s.flows,
           }));
         };
       },
@@ -126,6 +141,22 @@ export const useStore = create<Store>()(
             : s.accounts;
           return { accounts, snapshots: { ...s.snapshots, [id]: list }, settings: touched(s.settings) };
         });
+      },
+
+      addFlow(f) {
+        const id = uid();
+        setState((s) => ({ flows: putFlow(s.flows ?? {}, { ...f, amount: round2(f.amount), id }) }));
+        return id;
+      },
+
+      updateFlow(f) {
+        setState((s) => ({ flows: putFlow(s.flows ?? {}, { ...f, amount: round2(f.amount) }) }));
+      },
+
+      deleteFlow(accountId, id) {
+        const removed = getState().flows?.[accountId]?.find((x) => x.id === id);
+        setState((s) => ({ flows: { ...s.flows, [accountId]: (s.flows?.[accountId] ?? []).filter((x) => x.id !== id) } }));
+        return () => { if (removed) setState((s) => ({ flows: putFlow(s.flows ?? {}, removed) })); };
       },
 
       confirmAccount(id) {
@@ -226,7 +257,7 @@ export const useStore = create<Store>()(
       },
 
       replaceData(d) {
-        setState({ accounts: d.accounts, holdings: d.holdings, snapshots: d.snapshots, settings: d.settings });
+        setState({ accounts: d.accounts, holdings: d.holdings, snapshots: d.snapshots, flows: d.flows ?? {}, settings: d.settings });
       },
 
       importBackup(raw) {
@@ -246,7 +277,7 @@ export const useStore = create<Store>()(
 
       clearSample() {
         const d = withoutSample(dataOf(getState()));
-        setState({ accounts: d.accounts, holdings: d.holdings, snapshots: d.snapshots });
+        setState({ accounts: d.accounts, holdings: d.holdings, snapshots: d.snapshots, flows: d.flows ?? {} });
       },
 
       wipeDevice() {
@@ -268,8 +299,12 @@ export const useStore = create<Store>()(
       onRehydrateStorage: () => () => {
         const s = useStore.getState();
         // New installs start in the device's home currency; existing data is migrated to USD.
+        // Contributions are tracked from the day this version first ran.
+        if (!s.settings.contributionsSince) {
+          useStore.setState({ settings: { ...useStore.getState().settings, contributionsSince: today() } });
+        }
         if (!s.settings.baseCurrency) {
-          useStore.setState({ settings: { ...s.settings, baseCurrency: s.accounts.length ? 'USD' : guessCurrency() } });
+          useStore.setState({ settings: { ...useStore.getState().settings, baseCurrency: s.accounts.length ? 'USD' : guessCurrency() } });
         }
         useStore.setState({ hydrated: true });
       },

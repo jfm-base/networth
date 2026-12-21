@@ -110,7 +110,7 @@ export default function App() {
     run();
     let timer: number | undefined;
     const unsub = useStore.subscribe((s, prev) => {
-      if (s.accounts !== prev.accounts || s.holdings !== prev.holdings || s.snapshots !== prev.snapshots) {
+      if (s.accounts !== prev.accounts || s.holdings !== prev.holdings || s.snapshots !== prev.snapshots || s.flows !== prev.flows) {
         clearTimeout(timer);
         timer = window.setTimeout(run, 20000);
       }

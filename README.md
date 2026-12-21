@@ -28,6 +28,12 @@ You enter balances yourself; nothing links to banks or brokerages.
   Opens from the reminder notification, the reminder banner, or "Update balances" on Accounts.
 - **Target allocation**: set a target mix, see drift per asset class (flagged past a ±3/5/10-point
   band), and the buys/sells to rebalance, or how to split new money without selling.
+- **Contributions vs. growth** (investment accounts): money added or withdrawn is recorded in the
+  update screen (suggested from share changes: buying with cash already in the account nets out) or
+  on the account page. Investments and each investment account then split every period into money
+  put in, accounts added, and market growth, with a Modified Dietz return (annualized past a year),
+  and the chart shows a dashed "start value + money put in" line. Changes before tracking began
+  (the day this version was first opened) count as growth, and the app says so.
 - **Undo** after deleting an account, holding or history entry.
 - **Face ID lock** (passkey on the device), locking on launch and after 0/1/5/15 minutes away.
   It's a privacy screen for the app; the data on the phone isn't encrypted by it.

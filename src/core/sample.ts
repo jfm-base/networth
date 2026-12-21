@@ -98,4 +98,5 @@ export const withoutSample = (d: AppData): AppData => ({
   accounts: d.accounts.filter((a) => !a.id.startsWith(SAMPLE_PREFIX)),
   holdings: d.holdings.filter((h) => !h.id.startsWith(SAMPLE_PREFIX)),
   snapshots: Object.fromEntries(Object.entries(d.snapshots).filter(([k]) => !k.startsWith(SAMPLE_PREFIX))),
+  flows: Object.fromEntries(Object.entries(d.flows ?? {}).filter(([k]) => !k.startsWith(SAMPLE_PREFIX))),
 });

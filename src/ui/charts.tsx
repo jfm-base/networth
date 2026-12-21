@@ -44,10 +44,13 @@ interface AreaChartProps {
   onScrub?: (p: SeriesPoint | null) => void;
   /** Currency of the values (default: reporting currency). */
   ccy?: string;
+  /** Optional second line on the same dates, e.g. money put in (drawn as steps). */
+  reference?: SeriesPoint[];
+  referenceLabel?: string;
 }
 
 /** Monarch-style area chart with touch scrubbing; the scrubbed point is reported to the hero number. */
-export function AreaChart({ points, height = 210, negative, onScrub, ccy }: AreaChartProps) {
+export function AreaChart({ points, height = 210, negative, onScrub, ccy, reference, referenceLabel }: AreaChartProps) {
   const [ref, width] = useWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
   const padTop = 16, padBottom = 14;
@@ -55,7 +58,9 @@ export function AreaChart({ points, height = 210, negative, onScrub, ccy }: Area
   const geo = useMemo(() => {
     if (!width || points.length < 2) return null;
     const vals = points.map((p) => p.value);
-    let min = Math.min(...vals), max = Math.max(...vals);
+    const ref = reference && reference.length === points.length ? reference.map((p) => p.value) : null;
+    const all = ref ? [...vals, ...ref] : vals;
+    let min = Math.min(...all), max = Math.max(...all);
     if (max - min < 1e-6) { min -= 1; max += 1; }
     const span = max - min;
     min -= span * 0.06; max += span * 0.04;
@@ -63,8 +68,10 @@ export function AreaChart({ points, height = 210, negative, onScrub, ccy }: Area
     const y = (v: number) => padTop + (1 - (v - min) / (max - min)) * (height - padTop - padBottom);
     const ys = vals.map(y);
     const line = monotonePath(xs, ys);
-    return { xs, ys, line, area: `${line}L${width},${height}L0,${height}Z`, base: ys[0] };
-  }, [points, width, height]);
+    // Steps: money arrives on a date, it doesn't drift in.
+    const refPath = ref ? ref.map((v, i) => (i ? `H${xs[i]}V${y(v)}` : `M0,${y(v)}`)).join('') : null;
+    return { xs, ys, line, area: `${line}L${width},${height}L0,${height}Z`, base: ys[0], refPath };
+  }, [points, width, height, reference]);
 
   const pick = (e: RPointerEvent) => {
     if (!geo) return;
@@ -98,8 +105,9 @@ export function AreaChart({ points, height = 210, negative, onScrub, ccy }: Area
           </linearGradient>
         </defs>
         {geo && <>
-          <line x1={0} x2={width} y1={geo.base} y2={geo.base} stroke="var(--hair-2)" strokeWidth={1.5} strokeDasharray="5 5" />
+          {!geo.refPath && <line x1={0} x2={width} y1={geo.base} y2={geo.base} stroke="var(--hair-2)" strokeWidth={1.5} strokeDasharray="5 5" />}
           <path d={geo.area} fill={`url(#${gid})`} />
+          {geo.refPath && <path d={geo.refPath} fill="none" stroke="var(--text-3)" strokeWidth={1.5} strokeDasharray="4 3" />}
           <path d={geo.line} fill="none" stroke={stroke} strokeWidth={2.25} strokeLinejoin="round" strokeLinecap="round" />
           {hover !== null && <>
             <line x1={hx} x2={hx} y1={0} y2={height} stroke="var(--text-3)" strokeWidth={1} />
@@ -111,6 +119,7 @@ export function AreaChart({ points, height = 210, negative, onScrub, ccy }: Area
         <div className="tooltip" style={{ top: 0, left: Math.min(Math.max(hx - 60, 8), width - 128) }}>
           <div style={{ opacity: 0.7 }}>{formatDate(points[hover].date)}</div>
           <div style={{ fontWeight: 600 }}>{money(points[hover].value, ccy)}</div>
+          {reference?.[hover] && <div style={{ opacity: 0.75, fontSize: 12 }}>{referenceLabel ?? 'Reference'}: {money(reference[hover].value, ccy)}</div>}
         </div>
       )}
       <div className="axis"><span>{formatDate(points[0].date)}</span><span>{formatDate(points[points.length - 1].date)}</span></div>
