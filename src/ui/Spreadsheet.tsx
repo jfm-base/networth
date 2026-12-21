@@ -31,7 +31,7 @@ export function SpreadsheetCard() {
     if (!plan) return;
     const st = useStore.getState();
     st.replaceData({ ...plan.plan.data, settings: { ...st.settings, lastUpdateAt: new Date().toISOString() } });
-    toast(`Imported ${plan.plan.entries} entries`);
+    toast(`Imported ${plan.plan.entries} entries${plan.plan.contributions ? ` and ${plan.plan.contributions} contributions` : ''}`);
     setPlan(null);
   };
 
@@ -58,7 +58,7 @@ export function SpreadsheetCard() {
 }
 
 function ImportPreview({ plan, file, onClose, onApply }: { plan: ImportPlan; file: string; onClose: () => void; onApply: () => void }) {
-  const ok = !plan.errors.length && plan.entries > 0;
+  const ok = !plan.errors.length && plan.entries + plan.contributions > 0;
   const list = (title: string, items: string[]) => items.length > 0 && (
     <p className="import-line"><b>{title}:</b> {items.join(', ')}</p>
   );
@@ -73,7 +73,8 @@ function ImportPreview({ plan, file, onClose, onApply }: { plan: ImportPlan; fil
         </div>
       ) : (
         <>
-          <p className="import-line"><b>{plan.entries}</b> history {plan.entries === 1 ? 'entry' : 'entries'} will be added or updated.</p>
+          {(plan.entries > 0 || !plan.contributions) && <p className="import-line"><b>{plan.entries}</b> history {plan.entries === 1 ? 'entry' : 'entries'} will be added or updated.</p>}
+          {plan.contributions > 0 && <p className="import-line"><b>{plan.contributions}</b> {plan.contributions === 1 ? 'contribution' : 'contributions'} will be recorded (replacing any already recorded for the same account and day).</p>}
           {list('New accounts', plan.createdAccounts)}
           {list('Updated accounts', plan.updatedAccounts)}
           {list('Current holdings replaced', plan.replacedHoldings)}

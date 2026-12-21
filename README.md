@@ -83,11 +83,15 @@ imports back in (save as CSV from Numbers, Excel or Google Sheets):
 | Value | The balance; for holdings it is Shares × Price (or used as the value if Shares/Price are empty) |
 | Cost Basis | Optional |
 | Equities %, Fixed Income %, Cash %, Alternatives % | Optional split; blank keeps the existing one |
+| Contribution | Investment accounts: money added (+) or withdrawn (−) on that date, on a row of its own |
+| Note | Optional note for a contribution |
 
 Import merges and shows a preview first: each date becomes a history entry (replacing that day's
 entry), debts are entered as positive amounts owed, and the newest date in the file sets an investment
 account's current holdings (unless the app already has newer data). Semicolon-separated files and
-comma decimals (`1.234,56`) are read too. If anything in the file can't be read, nothing is imported.
+comma decimals (`1.234,56`) are read too. Contributions in the file replace the ones the app has for
+that account and date, so importing the same file twice never doubles them. The current-holdings export
+has no contributions; the full history includes them all. If anything in the file can't be read, nothing is imported.
 
 ## Update reminders
 

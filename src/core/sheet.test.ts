@@ -52,6 +52,8 @@ describe('spreadsheet round trip', () => {
     const card = plan.data.accounts.find((a) => a.name === 'Credit Card')!;
     expect(card.category).toBe('credit');
     expect(card.balance).toBe(350);
+    expect(plan.contributions).toBe(1);
+    expect(plan.data.flows![depot.id]).toMatchObject([{ amount: 500, note: 'Monthly savings' }]);
   });
 });
 
@@ -97,5 +99,53 @@ describe('importing hand-made sheets', () => {
     expect(plan.data.holdings).toEqual(src.holdings);
     const roth = plan.data.accounts.find((a) => a.name === 'Roth IRA')!;
     expect(plan.data.snapshots[roth.id][0]).toMatchObject({ date: '2020-01-01', value: 100 });
+  });
+});
+
+describe('contributions in the spreadsheet', () => {
+  const withFlows = () => {
+    const src = sampleData();
+    const inv = src.accounts.find((a) => a.category === 'investment')!;
+    const d1 = src.snapshots[inv.id][0].date;
+    src.flows = { [inv.id]: [
+      { id: 'f1', accountId: inv.id, date: d1, amount: 1000, source: 'manual', note: 'Bonus, March' },
+      { id: 'f2', accountId: inv.id, date: today(), amount: -250.5, source: 'update' },
+    ] };
+    return { src, inv };
+  };
+
+  it('exports them in history and brings them back on import', () => {
+    const { src, inv } = withFlows();
+    expect(exportRows(src, 'current').some((r) => r.Contribution)).toBe(false);
+    const plan = planImport(emptyData(), toCSV(exportRows(src, 'history')));
+    expect(plan.errors).toEqual([]);
+    expect(plan.contributions).toBe(2);
+    const b = plan.data.accounts.find((a) => a.name === inv.name)!;
+    expect(plan.data.flows![b.id].map((f) => [f.date, f.amount, f.note])).toEqual([
+      [src.flows![inv.id][0].date, 1000, 'Bonus, March'], [today(), -250.5, undefined],
+    ]);
+    // Contribution rows don't add history entries of their own.
+    expect(plan.data.snapshots[b.id].length).toBe(src.snapshots[inv.id].length);
+  });
+
+  it('re-importing an export does not double them', () => {
+    const { src, inv } = withFlows();
+    const csv = toCSV(exportRows(src, 'history'));
+    const once = planImport(src, csv).data;
+    const twice = planImport(once, csv).data;
+    expect(twice.flows![inv.id].map((f) => f.amount)).toEqual([1000, -250.5]);
+  });
+
+  it('reads a contribution-only sheet and rejects them on non-investment accounts', () => {
+    const csv = 'Date;Account;Institution;Contribution;Note\n01.03.2025;Depot;Broker;500,00;Sparplan\n01.03.2025;Giro;Bank;100;x\n02.03.2025;Depot;Broker;abc;\n';
+    const bad = planImport(emptyData(), csv);
+    expect(bad.errors.some((e) => e.includes('non-zero number'))).toBe(true);
+    const giro = planImport(emptyData(), 'Date,Account,Account Type,Contribution\n2025-03-01,Giro,Cash,100\n');
+    expect(giro.errors[0]).toMatch(/only be recorded for investment accounts/);
+    const ok = planImport(emptyData(), 'Date;Account;Institution;Contribution;Note\n01.03.2025;Depot;Broker;500,00;Sparplan\n');
+    expect(ok.errors).toEqual([]);
+    const depot = ok.data.accounts[0];
+    expect(depot.category).toBe('investment');
+    expect(ok.data.flows![depot.id]).toMatchObject([{ date: '2025-03-01', amount: 500, note: 'Sparplan' }]);
   });
 });

@@ -4,7 +4,7 @@ import { convert, identityFx, type Fx } from './fx';
 import { KNOWN_TICKERS } from './prices';
 import {
   ASSET_CLASSES, SUBTYPES,
-  type Account, type Allocation, type AppData, type Category, type Holding, type HoldingSnap, type ISODate, type Snapshot,
+  type Account, type Allocation, type AppData, type Category, type Flow, type Holding, type HoldingSnap, type ISODate, type Snapshot,
 } from './types';
 
 /**
@@ -12,11 +12,13 @@ import {
  * One row per holding per date; balance-tracked accounts have one row per date with
  * no Symbol/Holding. A holdings account row with no Symbol/Holding/Shares is a
  * "total only" entry (e.g. a value backfilled from an old statement).
+ * A row with only a Contribution (+ money added, − withdrawn) records a
+ * contribution for an investment account on that date.
  */
 export const COLUMNS = [
   'Date', 'Account', 'Institution', 'Account Type', 'Account Kind', 'Account Currency',
   'Symbol', 'Holding', 'Shares', 'Price', 'Price Currency', 'Value', 'Cost Basis',
-  'Equities %', 'Fixed Income %', 'Cash %', 'Alternatives %',
+  'Equities %', 'Fixed Income %', 'Cash %', 'Alternatives %', 'Contribution', 'Note',
 ] as const;
 type Col = (typeof COLUMNS)[number];
 type Row = Record<Col, string>;
@@ -97,8 +99,13 @@ export function exportRows(data: AppData, mode: 'current' | 'history', fx: Fx = 
       if (s.holdings?.length) for (const h of s.holdings) rows.push(holdingRow(s.date, a, h));
       else rows.push({ ...emptyRow(), Date: s.date, ...accountCols(a), Value: num(s.value, 2) });
     }
+    for (const f of data.flows?.[a.id] ?? []) {
+      rows.push({ ...emptyRow(), Date: f.date, ...accountCols(a), Contribution: num(f.amount, 2), Note: f.note ?? '' });
+    }
   }
-  return rows.sort((x, y) => x.Date.localeCompare(y.Date) || x.Account.localeCompare(y.Account) || x.Holding.localeCompare(y.Holding));
+  // Within a day and account, holdings rows come first, then contributions.
+  const isFlow = (r: Row) => (r.Contribution ? 1 : 0);
+  return rows.sort((x, y) => x.Date.localeCompare(y.Date) || x.Account.localeCompare(y.Account) || isFlow(x) - isFlow(y) || x.Holding.localeCompare(y.Holding));
 }
 
 /** A filled-in example showing every kind of row. */
@@ -111,6 +118,7 @@ export const templateRows = (): Row[] => {
     { ...emptyRow(), Date: d, ...accountCols(giro), Value: '2500.00' },
     holdingRow(d, depot, { symbol: 'VTI', name: 'Vanguard Total Stock Market ETF', shares: 10, price: 300.5, currency: 'USD', allocation: allocationOf({ equity: 100 }), costBasis: 2500 }),
     holdingRow(d, depot, { name: 'Target Date 2055 Fund', shares: 120.5, price: 42.1, currency: 'EUR', allocation: allocationOf({ equity: 90, fixedIncome: 10 }) }),
+    { ...emptyRow(), Date: d, ...accountCols(depot), Contribution: '500.00', Note: 'Monthly savings' },
     { ...emptyRow(), Date: d, ...accountCols(card), Value: '350.00' },
   ];
 };
@@ -122,6 +130,8 @@ export interface ImportPlan {
   createdAccounts: string[];
   updatedAccounts: string[];
   entries: number;
+  /** Contributions/withdrawals recorded (they replace the app's ones for the same account and date). */
+  contributions: number;
   /** Holdings accounts whose current holdings are replaced by the file's latest date. */
   replacedHoldings: string[];
   warnings: string[];
@@ -144,7 +154,7 @@ const parseDate = (s: string, dayFirst: boolean): ISODate | null => {
   return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 };
 
-const NUMERIC: Col[] = ['Shares', 'Price', 'Value', 'Cost Basis', 'Equities %', 'Fixed Income %', 'Cash %', 'Alternatives %'];
+const NUMERIC: Col[] = ['Shares', 'Price', 'Value', 'Cost Basis', 'Equities %', 'Fixed Income %', 'Cash %', 'Alternatives %', 'Contribution'];
 
 /** Decide whether the file writes decimals as "1.5" or "1,5" by looking at all its numbers. */
 const detectDecimal = (rows: Row[]): '.' | ',' => {
@@ -189,7 +199,7 @@ const uid = () => (crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.r
  * the file (if not older than what the app has) becomes its current holdings.
  */
 export function planImport(current: AppData, text: string, fx: Fx = identityFx(), opts: { dayFirst?: boolean } = {}): ImportPlan {
-  const plan: ImportPlan = { data: current, createdAccounts: [], updatedAccounts: [], entries: 0, replacedHoldings: [], warnings: [], errors: [] };
+  const plan: ImportPlan = { data: current, createdAccounts: [], updatedAccounts: [], entries: 0, contributions: 0, replacedHoldings: [], warnings: [], errors: [] };
   const grid = parseCSV(text);
   if (grid.length < 2) { plan.errors.push('The file has no data rows.'); return plan; }
   const header = grid[0].map((h) => norm(h));
@@ -199,7 +209,7 @@ export function planImport(current: AppData, text: string, fx: Fx = identityFx()
     if (i >= 0) idx.set(c, i);
   }
   for (const req of ['Date', 'Account'] as Col[]) if (!idx.has(req)) plan.errors.push(`Missing the "${req}" column. Start from an exported file or the template.`);
-  if (!idx.has('Value') && !idx.has('Shares')) plan.errors.push('Missing the "Value" column (or "Shares" and "Price").');
+  if (!idx.has('Value') && !idx.has('Shares') && !idx.has('Contribution')) plan.errors.push('Missing the "Value" column (or "Shares" and "Price").');
   if (plan.errors.length) return plan;
 
   const rows: (Row & { line: number })[] = grid.slice(1).map((g, i) => {
@@ -227,6 +237,9 @@ export function planImport(current: AppData, text: string, fx: Fx = identityFx()
   for (const [key, list] of groups) {
     const first = list[0];
     const isHoldingRow = (r: Row) => !!(r.Symbol || r.Holding || r.Shares);
+    const hasFlow = (r: Row) => !!r.Contribution;
+    /** A contribution row with nothing else on it: no value for that day. */
+    const flowOnly = (r: Row) => hasFlow(r) && !isHoldingRow(r) && !r.Value && !r.Price;
     let a = byKey.get(key);
     const fileCcy = (list.find((r) => r['Account Currency'])?.['Account Currency'] || '').toUpperCase();
     if (a) {
@@ -237,7 +250,7 @@ export function planImport(current: AppData, text: string, fx: Fx = identityFx()
       if (!plan.updatedAccounts.includes(a.name)) plan.updatedAccounts.push(a.name);
     } else {
       const hasHoldings = list.some(isHoldingRow);
-      const cat = typeFrom(first['Account Type']) ?? (hasHoldings ? 'investment' : 'cash');
+      const cat = typeFrom(first['Account Type']) ?? (hasHoldings || list.some(hasFlow) ? 'investment' : 'cash');
       if (hasHoldings && cat !== 'investment') { plan.errors.push(`${first.Account}: has holdings rows but its type is ${first['Account Type']}. Holdings need the Investment type.`); continue; }
       const kind = SUBTYPES[cat].find((s) => norm(s) === norm(first['Account Kind'])) ?? SUBTYPES[cat][0];
       a = {
@@ -264,9 +277,29 @@ export function planImport(current: AppData, text: string, fx: Fx = identityFx()
     const existingLatest = d.snapshots[acct.id]?.at(-1)?.date;
     const idFor = new Map<string, string>(); // keeps one id per holding across dates in this file
     const dates = [...byDate.keys()].sort();
+    const lastValueDate = dates.filter((dt) => byDate.get(dt)!.some((r) => !flowOnly(r))).at(-1);
+    d.flows ??= {};
 
     for (const date of dates) {
-      const dayRows = byDate.get(date)!;
+      const allRows = byDate.get(date)!;
+      const flowRows = allRows.filter(hasFlow);
+      if (flowRows.length) {
+        if (acct.category !== 'investment') {
+          plan.errors.push(`${acct.name}: contributions can only be recorded for investment accounts (row ${flowRows[0].line}).`);
+        } else {
+          const added: Flow[] = [];
+          for (const r of flowRows) {
+            const amt = parseNumber(r.Contribution, dec);
+            if (amt === undefined || isNaN(amt) || round2(amt) === 0) { plan.errors.push(`Row ${r.line}: "Contribution" must be a non-zero number (+ added, − withdrawn).`); continue; }
+            added.push({ id: uid(), accountId: acct.id, date, amount: round2(amt), source: 'manual', note: r.Note || undefined });
+          }
+          // The file's contributions for this day replace the app's, so re-importing an export never doubles them.
+          d.flows[acct.id] = [...(d.flows[acct.id] ?? []).filter((f) => f.date !== date), ...added].sort((x, y) => x.date.localeCompare(y.date));
+          plan.contributions += added.length;
+        }
+      }
+      const dayRows = allRows.filter((r) => !flowOnly(r));
+      if (!dayRows.length) continue;
       if (acct.tracking === 'balance') {
         if (dayRows.some(isHoldingRow)) { plan.errors.push(`${acct.name}: tracks a total balance, so it can't take holdings rows (row ${dayRows.find(isHoldingRow)!.line}).`); continue; }
         const v = parseNumber(dayRows.at(-1)!.Value, dec);
@@ -327,7 +360,7 @@ export function planImport(current: AppData, text: string, fx: Fx = identityFx()
       plan.entries++;
 
       // The newest date (if not older than what's in the app) defines the current holdings.
-      if (date === dates.at(-1) && (!existingLatest || date >= existingLatest)) {
+      if (date === lastValueDate && (!existingLatest || date >= existingLatest)) {
         const prev = new Map(d.holdings.filter((h) => h.accountId === acct.id).map((h) => [h.id, h]));
         const next: Holding[] = snaps.map((s) => {
           const old = prev.get(s.holdingId);
