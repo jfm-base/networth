@@ -1,4 +1,9 @@
-import { emptyData, type AppData } from './types';
+import { emptyData, type AppData, type Settings } from './types';
+
+/** Settings that belong to this device (secrets, sync state) and never travel in a backup. */
+export const DEVICE_SETTINGS = ['finnhubKey', 'githubBackup'] as const;
+type DeviceKey = (typeof DEVICE_SETTINGS)[number];
+export const deviceSettings = (s: Settings): Pick<Settings, DeviceKey> => ({ finnhubKey: s.finnhubKey, githubBackup: s.githubBackup });
 
 /**
  * Backup file format. Versioned so a future app (web, Capacitor or native Swift)
@@ -12,11 +17,11 @@ export interface BackupFile {
   app: typeof APP_ID;
   schemaVersion: number;
   exportedAt: string;
-  data: Omit<AppData, 'settings'> & { settings: Omit<AppData['settings'], 'finnhubKey'> };
+  data: Omit<AppData, 'settings'> & { settings: Omit<Settings, DeviceKey> };
 }
 
 export const toBackup = (data: AppData): BackupFile => {
-  const { finnhubKey: _omit, ...settings } = data.settings;
+  const { finnhubKey: _k, githubBackup: _g, ...settings } = data.settings;
   return {
     app: APP_ID,
     schemaVersion: SCHEMA_VERSION,
@@ -27,7 +32,7 @@ export const toBackup = (data: AppData): BackupFile => {
 
 export class ImportError extends Error {}
 
-export const fromBackup = (raw: unknown, keepKey?: string): AppData => {
+export const fromBackup = (raw: unknown, keep: Pick<Settings, DeviceKey> = {}): AppData => {
   const f = raw as Partial<BackupFile>;
   if (!f || f.app !== APP_ID || typeof f.schemaVersion !== 'number' || !f.data) {
     throw new ImportError('This file is not a Net Worth backup.');
@@ -39,7 +44,8 @@ export const fromBackup = (raw: unknown, keepKey?: string): AppData => {
   if (!Array.isArray(d.accounts) || !Array.isArray(d.holdings) || typeof d.snapshots !== 'object') {
     throw new ImportError('The backup file is damaged.');
   }
-  return { ...emptyData(), ...d, settings: { ...(d.settings ?? {}), finnhubKey: keepKey } };
+  const { finnhubKey: _k, githubBackup: _g, ...imported } = (d.settings ?? {}) as Settings;
+  return { ...emptyData(), ...d, settings: { ...imported, ...keep } };
 };
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

@@ -1,0 +1,170 @@
+import { useState } from 'react';
+import { formatDate, timeAgo } from '../core/dates';
+import { checkRepo, listBackups, parseRepo, type RemoteBackup } from '../core/github';
+import { backupToGitHub, restoreFromGitHub } from '../state/backup';
+import { useStore } from '../state/store';
+import { Sheet, Toggle, toast } from './common';
+
+export function GitHubBackupCard() {
+  const cfg = useStore((s) => s.settings.githubBackup);
+  const setSettings = useStore((s) => s.setSettings);
+  const [repoInput, setRepoInput] = useState(cfg ? `${cfg.owner}/${cfg.repo}` : '');
+  const [token, setToken] = useState('');
+  const [busy, setBusy] = useState<null | 'connect' | 'backup' | 'list'>(null);
+  const [error, setError] = useState('');
+  const [showHelp, setShowHelp] = useState(!cfg);
+  const [list, setList] = useState<RemoteBackup[] | null>(null);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+
+  const connect = async () => {
+    setError('');
+    const parsed = parseRepo(repoInput);
+    if (!parsed) { setError('Enter the repository as owner/name, e.g. jsmith/networth-backups.'); return; }
+    const tok = token.trim() || cfg?.token || '';
+    if (!tok) { setError('Paste your access token.'); return; }
+    setBusy('connect');
+    try {
+      const r = await checkRepo({ ...parsed, token: tok });
+      if (!r.private) { setError(`${r.fullName} is public. Use a private repository so your finances stay private.`); return; }
+      if (!r.canWrite) { setError('This token can\'t write to the repository. Give it "Contents: Read and write".'); return; }
+      setSettings({ githubBackup: { ...parsed, token: tok, enabled: true } });
+      setToken('');
+      await backupToGitHub(true);
+      toast('Connected. First backup saved to GitHub');
+      setShowHelp(false);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const backupNow = async () => {
+    setBusy('backup');
+    try { await backupToGitHub(true); toast('Backed up to GitHub'); }
+    catch (e) { toast((e as Error).message); }
+    finally { setBusy(null); }
+  };
+
+  const openRestore = async () => {
+    if (!cfg) return;
+    setBusy('list');
+    try { setList(await listBackups(cfg)); }
+    catch (e) { toast((e as Error).message); }
+    finally { setBusy(null); }
+  };
+
+  if (cfg) {
+    return (
+      <div className="card">
+        <div className="toggle-row" style={{ borderTop: 0 }}>
+          <div style={{ minWidth: 0 }}>
+            <div>Automatic GitHub backup</div>
+            <div className="muted" style={{ fontSize: 13, marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis' }}>{cfg.owner}/{cfg.repo}</div>
+          </div>
+          <Toggle label="Automatic GitHub backup" on={cfg.enabled} onChange={(v) => setSettings({ githubBackup: { ...cfg, enabled: v } })} />
+        </div>
+        <div className="card-pad" style={{ paddingTop: 0 }}>
+          {cfg.lastError
+            ? <div className="banner err" style={{ marginBottom: 12 }}>{cfg.lastError}</div>
+            : <p className="hint" style={{ margin: '0 2px 12px' }}>
+                {cfg.enabled ? 'Saves automatically when you open the app and shortly after each change. ' : 'Paused. '}
+                Last backup: <b>{timeAgo(cfg.lastBackupAt)}</b>.
+              </p>}
+          <div className="btn-row">
+            <button className="btn primary" onClick={backupNow} disabled={!!busy}>{busy === 'backup' ? 'Saving…' : 'Back up now'}</button>
+            <button className="btn" onClick={openRestore} disabled={!!busy}>{busy === 'list' ? 'Loading…' : 'Restore…'}</button>
+          </div>
+          <details style={{ marginTop: 12 }}>
+            <summary className="muted" style={{ fontSize: 14, cursor: 'pointer' }}>Change repository or token</summary>
+            <div style={{ marginTop: 12 }}>
+              <ConnectFields repoInput={repoInput} setRepoInput={setRepoInput} token={token} setToken={setToken} hasToken />
+              {error && <p className="hint err">{error}</p>}
+              <button className="btn block" onClick={connect} disabled={!!busy}>{busy === 'connect' ? 'Checking…' : 'Save changes'}</button>
+              <button className="btn danger block" style={{ marginTop: 8 }}
+                onClick={() => { if (confirmDisconnect) { setSettings({ githubBackup: undefined }); setRepoInput(''); toast('GitHub backup disconnected'); } else setConfirmDisconnect(true); }}>
+                {confirmDisconnect ? 'Tap again to disconnect (backups in GitHub are kept)' : 'Disconnect'}
+              </button>
+            </div>
+          </details>
+        </div>
+        {list && <RestoreSheet list={list} onClose={() => setList(null)} />}
+      </div>
+    );
+  }
+
+  return (
+    <div className="card card-pad">
+      <div style={{ fontWeight: 600, marginBottom: 6 }}>Automatic GitHub backup</div>
+      <p className="hint" style={{ margin: '0 2px 12px' }}>
+        Saves a dated backup to a <b>private</b> GitHub repository whenever your data changes, so you never have to remember.
+      </p>
+      <button className="link" style={{ fontSize: 14, marginBottom: 12 }} onClick={() => setShowHelp(!showHelp)}>{showHelp ? 'Hide setup steps' : 'Show setup steps'}</button>
+      {showHelp && <SetupSteps />}
+      <ConnectFields repoInput={repoInput} setRepoInput={setRepoInput} token={token} setToken={setToken} />
+      {error && <p className="hint err">{error}</p>}
+      <button className="btn primary block" onClick={connect} disabled={!!busy}>{busy === 'connect' ? 'Connecting…' : 'Connect and back up'}</button>
+    </div>
+  );
+}
+
+function ConnectFields({ repoInput, setRepoInput, token, setToken, hasToken }: {
+  repoInput: string; setRepoInput: (s: string) => void; token: string; setToken: (s: string) => void; hasToken?: boolean;
+}) {
+  return (
+    <>
+      <label className="field"><span className="lbl">Private repository</span>
+        <input className="input" value={repoInput} onChange={(e) => setRepoInput(e.target.value)} placeholder="your-username/networth-backups" autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      </label>
+      <label className="field"><span className="lbl">Access token</span>
+        <input className="input" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder={hasToken ? 'Leave blank to keep the current token' : 'github_pat_…'} autoCapitalize="off" autoCorrect="off" spellCheck={false} />
+      </label>
+    </>
+  );
+}
+
+function SetupSteps() {
+  return (
+    <ol className="steps" style={{ marginBottom: 14 }}>
+      <li>On github.com, tap <b>+</b> → <b>New repository</b>. Name it e.g. <code>networth-backups</code>, choose <b>Private</b>, and create it.</li>
+      <li>Go to <a className="link" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">Settings → Developer settings → Fine-grained tokens → Generate new token</a>.</li>
+      <li>Name it "Net Worth backup". Set an expiration (up to a year; the app tells you when it stops working).</li>
+      <li>Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick your backup repository.</li>
+      <li>Under <b>Permissions → Repository permissions</b>, set <b>Contents</b> to <b>Read and write</b>.</li>
+      <li>Generate the token, copy it, and paste it below with the repository name.</li>
+    </ol>
+  );
+}
+
+function RestoreSheet({ list, onClose }: { list: RemoteBackup[]; onClose: () => void }) {
+  const [picked, setPicked] = useState<RemoteBackup | null>(null);
+  const [busy, setBusy] = useState(false);
+  const restore = async () => {
+    if (!picked) return;
+    setBusy(true);
+    try { await restoreFromGitHub(picked.path); toast(`Restored backup from ${formatDate(picked.date)}`); onClose(); }
+    catch (e) { toast((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Sheet title="Restore from GitHub" onClose={onClose}>
+      {list.length === 0 && <p className="muted" style={{ textAlign: 'center' }}>No backups found in this repository yet.</p>}
+      {list.length > 0 && (
+        <>
+          <p className="hint" style={{ margin: '0 4px 12px' }}>Restoring replaces everything in the app with the chosen backup.</p>
+          <div className="card">
+            {list.map((b, i) => (
+              <button key={b.path} className="row" style={{ borderTop: i ? undefined : 0, background: picked?.path === b.path ? 'var(--card-2)' : undefined }} onClick={() => setPicked(b)}>
+                <div className="main"><div className="title" style={{ fontSize: 15 }}>{formatDate(b.date)}</div></div>
+                <div className="end"><div className="s">{(b.size / 1024).toFixed(0)} KB{picked?.path === b.path ? ' ✓' : ''}</div></div>
+              </button>
+            ))}
+          </div>
+          <button className="btn primary block" disabled={!picked || busy} onClick={restore}>
+            {busy ? 'Restoring…' : picked ? `Restore ${formatDate(picked.date)}` : 'Choose a backup'}
+          </button>
+        </>
+      )}
+    </Sheet>
+  );
+}

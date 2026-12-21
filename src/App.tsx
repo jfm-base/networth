@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Range } from './core/dates';
 import type { Category } from './core/types';
+import { backupToGitHub } from './state/backup';
 import { useStore } from './state/store';
 import { AccountScreen } from './ui/AccountScreen';
 import { ToastHost, toast } from './ui/common';
@@ -65,6 +66,26 @@ export default function App() {
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [hydrated, refresh]);
+
+  // Automatic GitHub backup: on launch, ~20s after any change, and when the app goes to the background.
+  useEffect(() => {
+    if (!hydrated) return;
+    let warned = false;
+    const run = () => backupToGitHub().catch((e) => {
+      if (!warned) { warned = true; toast(`GitHub backup failed: ${(e as Error).message}`); }
+    });
+    run();
+    let timer: number | undefined;
+    const unsub = useStore.subscribe((s, prev) => {
+      if (s.accounts !== prev.accounts || s.holdings !== prev.holdings || s.snapshots !== prev.snapshots) {
+        clearTimeout(timer);
+        timer = window.setTimeout(run, 20000);
+      }
+    });
+    const onHide = () => { if (document.visibilityState === 'hidden') { clearTimeout(timer); run(); } };
+    document.addEventListener('visibilitychange', onHide);
+    return () => { unsub(); clearTimeout(timer); document.removeEventListener('visibilitychange', onHide); };
+  }, [hydrated]);
 
   if (!hydrated) return <div className="splash">Loading…</div>;
 

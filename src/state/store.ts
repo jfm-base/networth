@@ -3,7 +3,7 @@ import { createJSONStorage, persist, type StateStorage } from 'zustand/middlewar
 import { del, get, set } from 'idb-keyval';
 import { currentSnapshot, round2, upsertSnapshot } from '../core/calc';
 import { today } from '../core/dates';
-import { fromBackup } from '../core/io';
+import { deviceSettings, fromBackup } from '../core/io';
 import { fetchQuotes } from '../core/prices';
 import { sampleData, withoutSample } from '../core/sample';
 import { emptyData, type Account, type AppData, type Holding, type ISODate, type Settings } from '../core/types';
@@ -173,7 +173,7 @@ export const useStore = create<Store>()(
       },
 
       importBackup(raw) {
-        const d = fromBackup(raw, getState().settings.finnhubKey);
+        const d = fromBackup(raw, deviceSettings(getState().settings));
         getState().replaceData(d);
       },
 
@@ -193,8 +193,7 @@ export const useStore = create<Store>()(
       },
 
       resetAll() {
-        const key = getState().settings.finnhubKey;
-        setState({ ...emptyData(), settings: { finnhubKey: key } });
+        setState({ ...emptyData(), settings: deviceSettings(getState().settings) });
       },
     }),
     {

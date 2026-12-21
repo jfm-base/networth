@@ -5,6 +5,7 @@ import { fetchQuote } from '../core/prices';
 import { hasSample } from '../core/sample';
 import { useData, useStore } from '../state/store';
 import { Toggle, toast } from './common';
+import { GitHubBackupCard } from './GitHubBackup';
 
 async function shareOrDownload(filename: string, text: string, type: string) {
   const file = new File([text], filename, { type });
@@ -76,8 +77,9 @@ export function SettingsScreen() {
       </div>
 
       <div className="section-title">Backup</div>
+      <GitHubBackupCard />
       <div className="card card-pad">
-        {backupAge > 30 && (
+        {backupAge > 30 && !data.settings.githubBackup?.enabled && (
           <div className="banner" style={{ background: 'color-mix(in srgb, var(--c-alternatives) 18%, var(--card))' }}>
             {data.settings.lastBackupAt ? `Last backup was ${timeAgo(data.settings.lastBackupAt)}.` : 'You haven\'t made a backup yet.'} Your data lives only on this phone; save a backup to Files or iCloud Drive regularly.
           </div>
@@ -85,7 +87,7 @@ export function SettingsScreen() {
         <p className="hint" style={{ margin: '0 4px 12px' }}>{data.accounts.length} accounts · {data.holdings.length} holdings · {snapCount} history entries
           {data.settings.lastBackupAt && <> · last backup {formatDate(data.settings.lastBackupAt.slice(0, 10))}</>}</p>
         <div className="btn-row" style={{ marginBottom: 10 }}>
-          <button className="btn primary" onClick={exportJSON}>Export backup</button>
+          <button className="btn" onClick={exportJSON}>Export file</button>
           <button className="btn" onClick={() => fileRef.current?.click()}>Restore</button>
         </div>
         <button className="btn block" onClick={() => shareOrDownload(`networth-history-${today()}.csv`, historyCSV(data), 'text/csv')}>Export history as CSV</button>

@@ -96,8 +96,22 @@ export interface Snapshot {
   holdings?: HoldingSnap[];
 }
 
+/** Automatic backups to a private GitHub repository. Device-local: never exported. */
+export interface GitHubBackupConfig {
+  owner: string;
+  repo: string;
+  /** Fine-grained personal access token with Contents read/write on this one repo. */
+  token: string;
+  enabled: boolean;
+  lastBackupAt?: string;
+  /** Hash of the last uploaded data, to skip uploads when nothing changed. */
+  lastHash?: string;
+  lastError?: string;
+}
+
 export interface Settings {
   finnhubKey?: string;
+  githubBackup?: GitHubBackupConfig;
   lastPriceRefresh?: string;
   lastBackupAt?: string;
   hideAmounts?: boolean;

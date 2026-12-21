@@ -14,14 +14,30 @@ You enter balances yourself; nothing links to banks or brokerages.
   funds with no public quote (common in 401(k)s). Optional cost basis for gain/loss.
 - **Asset allocation** (investment accounts only): equities, fixed income, cash and alternatives.
   A holding can be split by percent (e.g. a target-date fund at 90/10).
-- **Backup**: versioned JSON export/restore, and a CSV of all history for spreadsheets.
+- **Backup**: automatic backups to a private GitHub repository (see below), plus versioned JSON
+  export/restore and a CSV of all history for spreadsheets.
 - Dark mode, a "hide amounts" privacy toggle, and offline support.
 
 ## Data and privacy
 
-All data is stored on the device in IndexedDB. There is no server. The Finnhub key is stored
-locally and never included in backups. **Export a backup regularly** (Settings → Export backup → save
-to Files / iCloud Drive), because deleting the Home Screen app deletes its data.
+All data is stored on the device in IndexedDB; the app has no server of its own. If you turn on
+GitHub backup, copies go to your own private repository. The Finnhub key and GitHub token are stored
+locally and never included in backups. Deleting the Home Screen app deletes its local data, so keep a
+backup (GitHub, or Settings → Export file → save to iCloud Drive).
+
+## Automatic GitHub backup
+
+Settings → Backup → Automatic GitHub backup. You need:
+
+1. A **private** repository (e.g. `networth-backups`). The app refuses to write to a public one.
+2. A fine-grained personal access token (github.com/settings/personal-access-tokens/new) with
+   **Only select repositories** → that repo, and **Repository permissions → Contents: Read and write**.
+
+The app writes `backups/YYYY-MM-DD.json` on launch, about 20 seconds after each change and when it
+goes to the background, but only when data actually changed. Same-day saves overwrite that day's file;
+the repo's commit history keeps every version. Restore any day from the app (Settings → Restore…).
+An empty app (e.g. after "Erase all data") is never backed up automatically, so it can't overwrite a
+real backup. The token is stored only on the device and is never included in exported files.
 
 ## Develop
 

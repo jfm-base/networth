@@ -100,10 +100,10 @@ describe('allocation', () => {
 
 describe('backup', () => {
   it('round-trips without the API key', () => {
-    const d = { ...fixture(), settings: { finnhubKey: 'secret' } };
+    const d = { ...fixture(), settings: { finnhubKey: 'secret', githubBackup: { owner: 'o', repo: 'r', token: 'ghsecret', enabled: true } } };
     const file = JSON.parse(JSON.stringify(toBackup(d)));
     expect(JSON.stringify(file)).not.toContain('secret');
-    const back = fromBackup(file, 'kept');
+    const back = fromBackup(file, { finnhubKey: 'kept' });
     expect(back.accounts).toEqual(d.accounts);
     expect(back.snapshots).toEqual(d.snapshots);
     expect(back.settings.finnhubKey).toBe('kept');
