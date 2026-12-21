@@ -1,3 +1,4 @@
+import type { ReminderSchedule } from './schedule';
 // Core data model. Kept free of UI code so it can be ported (e.g. to Swift) one-to-one.
 
 export type ISODate = string; // 'YYYY-MM-DD' (local calendar day)
@@ -115,7 +116,33 @@ export interface GitHubBackupConfig {
   lastError?: string;
 }
 
+/** Web Push for update reminders, sent by a GitHub Actions job. Device-local: never exported. */
+export interface PushConfig {
+  /** VAPID key pair (P-256): public key as raw base64url, private key as the JWK "d" value. */
+  publicKey: string;
+  privateKey: string;
+  /** PushSubscription.toJSON() for this device. */
+  subscription: { endpoint: string; keys?: Record<string, string> };
+  enabled: boolean;
+  /** Last time reminders/config.json was written to the backup repository. */
+  syncedAt?: string;
+  /** Hash of what was last written, to skip identical writes. */
+  syncedHash?: string;
+  lastError?: string;
+  testNonce?: string;
+}
+
+export interface ReminderSettings extends ReminderSchedule {
+  /** When the schedule was last changed; a reminder time before it doesn't count as missed. */
+  setAt: string;
+}
+
 export interface Settings {
+  /** How often to be reminded to update balances and holdings. */
+  reminders?: ReminderSettings;
+  /** Last time a balance or holding was entered (not automatic price refreshes). */
+  lastUpdateAt?: string;
+  push?: PushConfig;
   /** Reporting currency for totals, charts and allocation. */
   baseCurrency?: string;
   /** Number/date format locale, e.g. 'de-DE'. Empty/undefined = device default. */

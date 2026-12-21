@@ -104,3 +104,11 @@ export function contentHash(s: string): string {
   }
   return ((h2 >>> 0) & 0x1fffff).toString(16).padStart(6, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
 }
+
+/** null if the file doesn't exist. */
+export async function readFileIfExists(conn: Conn, path: string): Promise<string | null> {
+  const r = await gh(conn, `${repoPath(conn)}/contents/${path}`, {}, true);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new GitHubError(explain(r.status, 'read files'), r.status);
+  return r.text();
+}

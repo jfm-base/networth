@@ -5,6 +5,7 @@ import { fetchQuote } from '../core/prices';
 import { hasSample } from '../core/sample';
 import { useData, useStore } from '../state/store';
 import { Toggle, shareOrDownload, toast } from './common';
+import { RemindersCard } from './Reminders';
 import { SpreadsheetCard } from './Spreadsheet';
 import { CurrencySettings } from './CurrencySettings';
 import { GitHubBackupCard } from './GitHubBackup';
@@ -53,6 +54,9 @@ export function SettingsScreen() {
     <>
       <div className="section-title">Currency</div>
       <CurrencySettings />
+
+      <div className="section-title">Reminders</div>
+      <RemindersCard />
 
       <div className="section-title">Prices</div>
       <div className="card card-pad">

@@ -15,7 +15,10 @@ You enter balances yourself; nothing links to banks or brokerages.
 - **Asset allocation** (investment accounts only): equities, fixed income, cash and alternatives.
   A holding can be split by percent (e.g. a target-date fund at 90/10).
 - **Backup**: automatic backups to a private GitHub repository (see below), plus versioned JSON
-  export/restore and a CSV of all history for spreadsheets.
+  export/restore.
+- **Spreadsheet export and import**: one CSV layout for both (see below).
+- **Update reminders**: weekly, every 2 weeks, monthly or quarterly, with an in-app banner and,
+  optionally, push notifications sent from your backup repository (see below).
 - **Multiple currencies**: each account (and, if needed, each holding) has its own currency. Totals,
   charts and allocation are shown in a reporting currency you can change at any time. History is
   converted at each day's exchange rate (ECB reference rates via the free Frankfurter API, cached
@@ -44,6 +47,50 @@ the repo's commit history keeps every version. Restore any day from the app (Set
 An empty app (e.g. after "Erase all data") is never backed up automatically, so it can't overwrite a
 real backup. The token is stored only on the device and is never included in exported files.
 
+## Spreadsheet export and import
+
+Settings → Spreadsheet. **Current holdings** exports today's state, **Full history** every recorded
+day, and **Template** a filled-in example. All three use the same columns, and the same layout
+imports back in (save as CSV from Numbers, Excel or Google Sheets):
+
+| Column | Meaning |
+|---|---|
+| Date | `YYYY-MM-DD` or `DD.MM.YYYY` |
+| Account, Institution | Rows go to the account with this name and institution; it is created if new |
+| Account Type | Cash, Investment, Property, Credit Card or Loan (new accounts only) |
+| Account Kind | e.g. Checking, Roth IRA, Mortgage (new accounts only) |
+| Account Currency | e.g. EUR; must match an existing account's currency |
+| Symbol, Holding | Ticker and/or name. Leave both empty for a balance (or an account's total) |
+| Shares, Price | For holdings. Price is in Price Currency |
+| Price Currency | If a holding is priced in another currency than the account (e.g. a USD ETF in a EUR account) |
+| Value | The balance; for holdings it is Shares × Price (or used as the value if Shares/Price are empty) |
+| Cost Basis | Optional |
+| Equities %, Fixed Income %, Cash %, Alternatives % | Optional split; blank keeps the existing one |
+
+Import merges and shows a preview first: each date becomes a history entry (replacing that day's
+entry), debts are entered as positive amounts owed, and the newest date in the file sets an investment
+account's current holdings (unless the app already has newer data). Semicolon-separated files and
+comma decimals (`1.234,56`) are read too. If anything in the file can't be read, nothing is imported.
+
+## Update reminders
+
+Settings → Reminders sets the schedule (in your time zone). When an update is due, the Accounts screen
+shows a banner until you enter a balance, change a holding or import a spreadsheet.
+
+Notifications on the lock screen (iOS 16.4+, Home Screen app only) need GitHub backup to be set up:
+a web app can't schedule notifications by itself, so a GitHub Actions job in the private backup
+repository sends them.
+
+1. Add [`scripts/reminders.yml`](scripts/reminders.yml) to the backup repository as
+   `.github/workflows/reminders.yml` (once).
+2. In the app, Settings → Reminders → **Turn on notifications**, then **Send a test**.
+
+The app writes `reminders/config.json` to the backup repository (schedule, this device's push
+address and the notification signing keys). The job runs every hour, reads only the `reminders/`
+folder, runs `scripts/remind.mjs` from this repository, and records what it sent in
+`reminders/state.json`. It uses about 1 Actions minute per hour (≈720 of the 2,000 free minutes a
+month for private repositories). If the job is late by more than 12 hours, that reminder is skipped.
+
 ## Develop
 
 ```bash
@@ -60,7 +107,9 @@ Pushing to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml`.
 ```
 src/core/    Pure TypeScript, no UI: data model, snapshot history, net worth and allocation math,
              currency conversion (fx.ts), price fetching, backup format, sample data.
+             Spreadsheet format (sheet.ts), reminder schedule (schedule.ts).
              Covered by tests (*.test.ts).
+scripts/     The reminder job's script and workflow for the backup repository.
 src/state/   Zustand store persisted to IndexedDB; every mutation records today's snapshot.
 src/ui/      React screens, forms and SVG charts.
 ```

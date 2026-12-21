@@ -7,9 +7,11 @@ import { useFxStore } from './state/fx';
 import type { Range } from './core/dates';
 import type { Category } from './core/types';
 import { backupToGitHub } from './state/backup';
+import { syncReminders } from './state/reminders';
 import { useStore } from './state/store';
 import { AccountScreen } from './ui/AccountScreen';
 import { ToastHost, toast } from './ui/common';
+import { UpdateDueBanner } from './ui/Reminders';
 import { AccountForm } from './ui/forms';
 import { Icon } from './ui/icons';
 import { InvestmentsScreen } from './ui/InvestmentsScreen';
@@ -114,6 +116,20 @@ export default function App() {
     return () => { unsub(); clearTimeout(timer); document.removeEventListener('visibilitychange', onHide); };
   }, [hydrated]);
 
+  // Push reminders: keep reminders/config.json in the backup repo in step with the schedule.
+  useEffect(() => {
+    if (!hydrated) return;
+    const run = () => { if (useStore.getState().settings.push?.enabled) syncReminders().catch(() => {}); };
+    run();
+    let timer: number | undefined;
+    const unsub = useStore.subscribe((s, prev) => {
+      if (s.settings !== prev.settings) { clearTimeout(timer); timer = window.setTimeout(run, 3000); }
+    });
+    const onVis = () => document.visibilityState === 'visible' && run();
+    document.addEventListener('visibilitychange', onVis);
+    return () => { unsub(); clearTimeout(timer); document.removeEventListener('visibilitychange', onVis); };
+  }, [hydrated]);
+
   if (!hydrated) return <div className="splash">Loading…</div>;
 
   const title = route.name === 'account' ? accountName ?? 'Account' : route.name === 'investments' ? 'Investments' : route.name === 'settings' ? 'Settings' : 'Accounts';
@@ -138,6 +154,7 @@ export default function App() {
           {fxLoading ? 'Loading exchange rates…' : <>No exchange rates yet for {missingFx.join(', ')}, so those amounts count 1:1 in totals. <a className="link" href="#/settings">Check Settings</a></>}
         </div>
       )}
+      {route.name === 'home' && <UpdateDueBanner />}
       {route.name === 'home' && <NetWorthScreen range={range} setRange={setRange} onAdd={(c) => setAdding({ category: c })} />}
       {route.name === 'investments' && <InvestmentsScreen range={range} setRange={setRange} onAdd={() => setAdding({ category: 'investment' })} onRefresh={() => refresh()} refreshing={refreshing} />}
       {route.name === 'settings' && <SettingsScreen />}

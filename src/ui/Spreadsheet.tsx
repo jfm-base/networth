@@ -30,7 +30,7 @@ export function SpreadsheetCard() {
   const apply = () => {
     if (!plan) return;
     const st = useStore.getState();
-    st.replaceData({ ...plan.plan.data, settings: st.settings });
+    st.replaceData({ ...plan.plan.data, settings: { ...st.settings, lastUpdateAt: new Date().toISOString() } });
     toast(`Imported ${plan.plan.entries} entries`);
     setPlan(null);
   };

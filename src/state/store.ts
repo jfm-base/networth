@@ -44,6 +44,9 @@ interface Actions {
 export type Store = AppData & Actions & { hydrated: boolean };
 
 /** Recompute today's snapshot for an account from its live state. */
+/** Marks that values were entered by hand now (clears a due update reminder). */
+const touched = (st: Settings): Settings => ({ ...st, lastUpdateAt: new Date().toISOString() });
+
 const snapToday = (d: AppData, accountId: string): AppData['snapshots'] => {
   const a = d.accounts.find((x) => x.id === accountId);
   if (!a) return d.snapshots;
@@ -97,7 +100,7 @@ export const useStore = create<Store>()(
           const accounts = isLatest
             ? s.accounts.map((a) => (a.id === id ? { ...a, balance: value, balanceUpdatedAt: new Date().toISOString() } : a))
             : s.accounts;
-          return { accounts, snapshots: { ...s.snapshots, [id]: list } };
+          return { accounts, snapshots: { ...s.snapshots, [id]: list }, settings: touched(s.settings) };
         });
       },
 
@@ -126,7 +129,7 @@ export const useStore = create<Store>()(
           const exists = s.holdings.some((x) => x.id === id);
           const holdings = exists ? s.holdings.map((x) => (x.id === id ? h : x)) : [...s.holdings, h];
           const d = { ...dataOf(s), holdings };
-          return { holdings, snapshots: snapToday(d, h.accountId) };
+          return { holdings, snapshots: snapToday(d, h.accountId), settings: touched(s.settings) };
         });
         return id;
       },
