@@ -61,8 +61,10 @@ Settings → Backup → Automatic GitHub backup. You need:
 The app writes `backups/YYYY-MM-DD.json` on launch, about 20 seconds after each change and when it
 goes to the background, but only when data actually changed. Same-day saves overwrite that day's file;
 the repo's commit history keeps every version. Restore any day from the app (Settings → Restore…).
-An empty app (e.g. after "Erase all data") is never backed up automatically, so it can't overwrite a
-real backup. The token is stored only on the device and is never included in exported files.
+An empty app (e.g. after "Erase all data" or a reinstall), or one with only sample data, is never
+backed up, so it can't overwrite a real backup. Connecting such an app (e.g. with a new token after
+reinstalling) opens the list of backups to restore instead; the newest is pre-selected. Renewing the
+token in an app that still has its data backs it up and offers "Restore…" in case you want an older one. The token is stored only on the device and is never included in exported files.
 
 ## Retirement readiness
 

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { formatDate, timeAgo } from '../core/dates';
 import { checkRepo, listBackups, parseRepo, tokenExpiry, type RemoteBackup } from '../core/github';
-import { backupToGitHub, restoreFromGitHub } from '../state/backup';
+import { backupToGitHub, hasRealData, restoreFromGitHub } from '../state/backup';
 import { useStore } from '../state/store';
 import { Sheet, Toggle, askPassphrase, toast } from './common';
 
@@ -31,9 +31,18 @@ export function GitHubBackupCard() {
       // A new token gets the date typed with it; otherwise keep (or update) the stored one.
       setSettings({ githubBackup: { ...cfg, ...parsed, token: tok, enabled: true, tokenExpiresAt: expires || (token.trim() ? undefined : cfg?.tokenExpiresAt), lastError: undefined } });
       setToken('');
-      await backupToGitHub(true);
-      toast('Connected. First backup saved to GitHub');
       setShowHelp(false);
+      const found = await listBackups(useStore.getState().settings.githubBackup!).catch(() => [] as RemoteBackup[]);
+      // A new or reinstalled app has nothing yet: never upload that over a real backup. Offer to restore instead.
+      if (!hasRealData()) {
+        if (found.length) { toast('Connected. Choose a backup to restore'); setList(found); return; }
+        toast('Connected. Backups start once you add an account');
+        return;
+      }
+      await backupToGitHub(true);
+      // The app already has data (e.g. a renewed token): back it up, but still offer to bring an older backup back.
+      toast(cfg ? 'Saved. Backed up to GitHub' : 'Connected. First backup saved to GitHub',
+        found.length ? { label: 'Restore…', run: () => { listBackups(useStore.getState().settings.githubBackup!).then(setList, (e) => toast((e as Error).message)); } } : undefined);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -43,6 +52,7 @@ export function GitHubBackupCard() {
 
   const backupNow = async () => {
     setBusy('backup');
+    if (!hasRealData()) { setBusy(null); toast('Nothing to back up yet. Restore a backup first, or add an account.'); return; }
     try { await backupToGitHub(true); toast('Backed up to GitHub'); }
     catch (e) { toast((e as Error).message); }
     finally { setBusy(null); }
@@ -106,7 +116,7 @@ export function GitHubBackupCard() {
       {showHelp && <SetupSteps />}
       <ConnectFields repoInput={repoInput} setRepoInput={setRepoInput} token={token} setToken={setToken} expires={expires} setExpires={setExpires} />
       {error && <p className="hint err">{error}</p>}
-      <button className="btn primary block" onClick={connect} disabled={!!busy}>{busy === 'connect' ? 'Connecting…' : 'Connect and back up'}</button>
+      <button className="btn primary block" onClick={connect} disabled={!!busy}>{busy === 'connect' ? 'Connecting…' : 'Connect'}</button>
     </div>
   );
 }
@@ -145,7 +155,8 @@ function SetupSteps() {
 }
 
 function RestoreSheet({ list, onClose }: { list: RemoteBackup[]; onClose: () => void }) {
-  const [picked, setPicked] = useState<RemoteBackup | null>(null);
+  // Newest first: pre-pick the latest backup.
+  const [picked, setPicked] = useState<RemoteBackup | null>(list[0] ?? null);
   const [busy, setBusy] = useState(false);
   const restore = async () => {
     if (!picked) return;
