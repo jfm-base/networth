@@ -1,0 +1,114 @@
+// Core data model. Kept free of UI code so it can be ported (e.g. to Swift) one-to-one.
+
+export type ISODate = string; // 'YYYY-MM-DD' (local calendar day)
+
+export type Category = 'cash' | 'investment' | 'property' | 'credit' | 'loan';
+
+export const ASSET_CATEGORIES: Category[] = ['cash', 'investment', 'property'];
+export const LIABILITY_CATEGORIES: Category[] = ['credit', 'loan'];
+
+export const CATEGORY_LABEL: Record<Category, string> = {
+  cash: 'Cash',
+  investment: 'Investments',
+  property: 'Property & Other Assets',
+  credit: 'Credit Cards',
+  loan: 'Loans',
+};
+
+export const SUBTYPES: Record<Category, string[]> = {
+  cash: ['Checking', 'Savings', 'Money Market', 'CD', 'Cash'],
+  investment: ['Brokerage', 'Roth IRA', 'Traditional IRA', '401(k)', 'Roth 401(k)', '403(b)', 'HSA', '529 Plan', 'Crypto', 'Other'],
+  property: ['Real Estate', 'Vehicle', 'Other Asset'],
+  credit: ['Credit Card'],
+  loan: ['Mortgage', 'Auto Loan', 'Student Loan', 'Personal Loan', 'HELOC', 'Other Loan'],
+};
+
+export const isLiability = (c: Category) => c === 'credit' || c === 'loan';
+
+export type AssetClass = 'equity' | 'fixedIncome' | 'cash' | 'alternatives';
+export const ASSET_CLASSES: AssetClass[] = ['equity', 'fixedIncome', 'cash', 'alternatives'];
+export const ASSET_CLASS_LABEL: Record<AssetClass, string> = {
+  equity: 'Equities',
+  fixedIncome: 'Fixed Income',
+  cash: 'Cash',
+  alternatives: 'Alternatives',
+};
+
+/** Percentages per asset class, summing to 100. */
+export type Allocation = Record<AssetClass, number>;
+
+export interface Account {
+  id: string;
+  name: string;
+  institution: string;
+  category: Category;
+  subtype: string;
+  /**
+   * 'balance': value is entered directly (bank accounts, cards, loans, or an
+   * investment account you only track by total).
+   * 'holdings': value = sum of holdings (investment accounts only).
+   */
+  tracking: 'balance' | 'holdings';
+  /** Current balance for 'balance' accounts. Liabilities are stored as positive amounts owed. */
+  balance: number;
+  /** Allocation used for 'balance'-tracked investment accounts. */
+  allocation?: Allocation;
+  /** Optional credit limit (credit cards) for the utilization bar. */
+  creditLimit?: number;
+  note?: string;
+  createdAt: string; // ISO timestamp
+  closed?: boolean;
+  balanceUpdatedAt?: string; // ISO timestamp
+}
+
+export interface Holding {
+  id: string;
+  accountId: string;
+  /** Ticker, e.g. 'VTI'. Optional for things with no public price. */
+  symbol?: string;
+  name: string;
+  shares: number;
+  price: number;
+  /** 'auto' prices are refreshed from the quote provider; 'manual' are typed in. */
+  priceSource: 'auto' | 'manual';
+  priceUpdatedAt?: string;
+  /** Total cost basis (optional), for unrealized gain. */
+  costBasis?: number;
+  allocation: Allocation;
+}
+
+export interface HoldingSnap {
+  holdingId: string;
+  symbol?: string;
+  name: string;
+  shares: number;
+  price: number;
+  value: number;
+  allocation: Allocation;
+}
+
+/** One value per account per day; the latest write for a day wins. */
+export interface Snapshot {
+  accountId: string;
+  date: ISODate;
+  value: number;
+  /** Present when recorded from a holdings-tracked account. */
+  holdings?: HoldingSnap[];
+}
+
+export interface Settings {
+  finnhubKey?: string;
+  lastPriceRefresh?: string;
+  lastBackupAt?: string;
+  hideAmounts?: boolean;
+}
+
+export interface AppData {
+  accounts: Account[];
+  holdings: Holding[];
+  /** Keyed by accountId, each list sorted ascending by date. */
+  snapshots: Record<string, Snapshot[]>;
+  settings: Settings;
+}
+
+export const emptyData = (): AppData => ({ accounts: [], holdings: [], snapshots: {}, settings: {} });

@@ -1,0 +1,216 @@
+import { create } from 'zustand';
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware';
+import { del, get, set } from 'idb-keyval';
+import { currentSnapshot, round2, upsertSnapshot } from '../core/calc';
+import { today } from '../core/dates';
+import { fromBackup } from '../core/io';
+import { fetchQuotes } from '../core/prices';
+import { sampleData, withoutSample } from '../core/sample';
+import { emptyData, type Account, type AppData, type Holding, type ISODate, type Settings } from '../core/types';
+
+const idbStorage: StateStorage = {
+  getItem: async (k) => (await get<string>(k)) ?? null,
+  setItem: (k, v) => set(k, v),
+  removeItem: (k) => del(k),
+};
+
+export const uid = () =>
+  (crypto.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+
+export interface RefreshResult { updated: number; failed: { symbol: string; error: string }[] }
+
+interface Actions {
+  addAccount(a: Omit<Account, 'id' | 'createdAt'>): string;
+  updateAccount(id: string, patch: Partial<Account>): void;
+  deleteAccount(id: string): void;
+  /** Record a balance. Today (default) also updates the live balance; past dates backfill history. */
+  setBalance(id: string, value: number, date?: ISODate): void;
+  /** Add or overwrite a historical total for a holdings account (no holdings detail). */
+  setHistoricalValue(id: string, value: number, date: ISODate): void;
+  deleteSnapshot(accountId: string, date: ISODate): void;
+  upsertHolding(h: Omit<Holding, 'id'> & { id?: string }): string;
+  deleteHolding(id: string): void;
+  refreshPrices(): Promise<RefreshResult>;
+  setSettings(p: Partial<Settings>): void;
+  replaceData(d: AppData): void;
+  importBackup(raw: unknown): void;
+  loadSample(): void;
+  clearSample(): void;
+  resetAll(): void;
+}
+
+export type Store = AppData & Actions & { hydrated: boolean };
+
+/** Recompute today's snapshot for an account from its live state. */
+const snapToday = (d: AppData, accountId: string): AppData['snapshots'] => {
+  const a = d.accounts.find((x) => x.id === accountId);
+  if (!a) return d.snapshots;
+  return { ...d.snapshots, [a.id]: upsertSnapshot(d.snapshots[a.id], currentSnapshot(d, a)) };
+};
+
+const dataOf = (s: Store): AppData => ({ accounts: s.accounts, holdings: s.holdings, snapshots: s.snapshots, settings: s.settings });
+
+export const useStore = create<Store>()(
+  persist(
+    (setState, getState) => ({
+      ...emptyData(),
+      hydrated: false,
+
+      addAccount(input) {
+        const id = uid();
+        const a: Account = { ...input, id, createdAt: new Date().toISOString(), balanceUpdatedAt: new Date().toISOString() };
+        setState((s) => {
+          const d = { ...dataOf(s), accounts: [...s.accounts, a] };
+          return { accounts: d.accounts, snapshots: snapToday(d, id) };
+        });
+        return id;
+      },
+
+      updateAccount(id, patch) {
+        setState((s) => {
+          const accounts = s.accounts.map((a) => (a.id === id ? { ...a, ...patch } : a));
+          const d = { ...dataOf(s), accounts };
+          const valueChanged = 'balance' in patch || 'tracking' in patch;
+          return { accounts, snapshots: valueChanged ? snapToday(d, id) : s.snapshots };
+        });
+      },
+
+      deleteAccount(id) {
+        setState((s) => {
+          const snapshots = { ...s.snapshots };
+          delete snapshots[id];
+          return {
+            accounts: s.accounts.filter((a) => a.id !== id),
+            holdings: s.holdings.filter((h) => h.accountId !== id),
+            snapshots,
+          };
+        });
+      },
+
+      setBalance(id, value, date = today()) {
+        value = round2(value);
+        setState((s) => {
+          const list = upsertSnapshot(s.snapshots[id], { accountId: id, date, value });
+          const isLatest = list[list.length - 1].date === date;
+          const accounts = isLatest
+            ? s.accounts.map((a) => (a.id === id ? { ...a, balance: value, balanceUpdatedAt: new Date().toISOString() } : a))
+            : s.accounts;
+          return { accounts, snapshots: { ...s.snapshots, [id]: list } };
+        });
+      },
+
+      setHistoricalValue(id, value, date) {
+        setState((s) => ({ snapshots: { ...s.snapshots, [id]: upsertSnapshot(s.snapshots[id], { accountId: id, date, value: round2(value) }) } }));
+      },
+
+      deleteSnapshot(accountId, date) {
+        setState((s) => {
+          const list = (s.snapshots[accountId] ?? []).filter((x) => x.date !== date);
+          const a = s.accounts.find((x) => x.id === accountId);
+          let accounts = s.accounts;
+          // If the newest balance entry was removed, fall back to the previous one.
+          if (a && a.tracking === 'balance' && list.length && date > list[list.length - 1].date) {
+            const prev = list[list.length - 1].value;
+            accounts = s.accounts.map((x) => (x.id === accountId ? { ...x, balance: prev } : x));
+          }
+          return { accounts, snapshots: { ...s.snapshots, [accountId]: list } };
+        });
+      },
+
+      upsertHolding(input) {
+        const id = input.id ?? uid();
+        setState((s) => {
+          const h: Holding = { ...input, id };
+          const exists = s.holdings.some((x) => x.id === id);
+          const holdings = exists ? s.holdings.map((x) => (x.id === id ? h : x)) : [...s.holdings, h];
+          const d = { ...dataOf(s), holdings };
+          return { holdings, snapshots: snapToday(d, h.accountId) };
+        });
+        return id;
+      },
+
+      deleteHolding(id) {
+        setState((s) => {
+          const h = s.holdings.find((x) => x.id === id);
+          const holdings = s.holdings.filter((x) => x.id !== id);
+          const d = { ...dataOf(s), holdings };
+          return { holdings, snapshots: h ? snapToday(d, h.accountId) : s.snapshots };
+        });
+      },
+
+      async refreshPrices() {
+        const s = getState();
+        const key = s.settings.finnhubKey;
+        const auto = s.holdings.filter((h) => h.priceSource === 'auto' && h.symbol);
+        if (!key || !auto.length) return { updated: 0, failed: [] };
+        const quotes = await fetchQuotes(auto.map((h) => h.symbol!), key);
+        const bySym = new Map(quotes.map((q) => [q.symbol, q]));
+        const nowIso = new Date().toISOString();
+        let updated = 0;
+        setState((cur) => {
+          const touched = new Set<string>();
+          const holdings = cur.holdings.map((h) => {
+            const q = h.priceSource === 'auto' && h.symbol ? bySym.get(h.symbol.toUpperCase()) : undefined;
+            if (!q?.price) return h;
+            updated++;
+            touched.add(h.accountId);
+            return { ...h, price: q.price, priceUpdatedAt: nowIso };
+          });
+          let d: AppData = { ...dataOf(cur), holdings };
+          for (const id of touched) d = { ...d, snapshots: snapToday(d, id) };
+          return { holdings, snapshots: d.snapshots, settings: { ...cur.settings, lastPriceRefresh: nowIso } };
+        });
+        const failed = quotes.filter((q) => !q.price).map((q) => ({ symbol: q.symbol, error: q.error ?? 'No quote' }));
+        return { updated, failed };
+      },
+
+      setSettings(p) {
+        setState((s) => ({ settings: { ...s.settings, ...p } }));
+      },
+
+      replaceData(d) {
+        setState({ accounts: d.accounts, holdings: d.holdings, snapshots: d.snapshots, settings: d.settings });
+      },
+
+      importBackup(raw) {
+        const d = fromBackup(raw, getState().settings.finnhubKey);
+        getState().replaceData(d);
+      },
+
+      loadSample() {
+        const s = getState();
+        const sample = sampleData();
+        setState({
+          accounts: [...s.accounts, ...sample.accounts],
+          holdings: [...s.holdings, ...sample.holdings],
+          snapshots: { ...s.snapshots, ...sample.snapshots },
+        });
+      },
+
+      clearSample() {
+        const d = withoutSample(dataOf(getState()));
+        setState({ accounts: d.accounts, holdings: d.holdings, snapshots: d.snapshots });
+      },
+
+      resetAll() {
+        const key = getState().settings.finnhubKey;
+        setState({ ...emptyData(), settings: { finnhubKey: key } });
+      },
+    }),
+    {
+      name: 'networth-data',
+      version: 1,
+      storage: createJSONStorage(() => idbStorage),
+      partialize: (s) => dataOf(s),
+      onRehydrateStorage: () => () => {
+        useStore.setState({ hydrated: true });
+      },
+    },
+  ),
+);
+
+export const selectData = (s: Store): AppData => dataOf(s);
+
+import { useShallow } from 'zustand/react/shallow';
+/** The persisted data, re-rendering only when one of its parts changes. */
+export const useData = (): AppData => useStore(useShallow(selectData));

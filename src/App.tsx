@@ -1,0 +1,106 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { Range } from './core/dates';
+import type { Category } from './core/types';
+import { useStore } from './state/store';
+import { AccountScreen } from './ui/AccountScreen';
+import { ToastHost, toast } from './ui/common';
+import { AccountForm } from './ui/forms';
+import { Icon } from './ui/icons';
+import { InvestmentsScreen } from './ui/InvestmentsScreen';
+import { NetWorthScreen } from './ui/NetWorthScreen';
+import { SettingsScreen } from './ui/SettingsScreen';
+
+type Route = { name: 'home' } | { name: 'investments' } | { name: 'settings' } | { name: 'account'; id: string };
+
+const parse = (h: string): Route => {
+  const m = h.match(/^#\/account\/(.+)$/);
+  if (m) return { name: 'account', id: decodeURIComponent(m[1]) };
+  if (h === '#/investments') return { name: 'investments' };
+  if (h === '#/settings') return { name: 'settings' };
+  return { name: 'home' };
+};
+
+const STALE_MS = 60 * 60 * 1000;
+
+export default function App() {
+  const [route, setRoute] = useState<Route>(() => parse(location.hash));
+  const hydrated = useStore((s) => s.hydrated);
+  const hide = useStore((s) => !!s.settings.hideAmounts);
+  const accountName = useStore((s) => (route.name === 'account' ? s.accounts.find((a) => a.id === route.id)?.name : undefined));
+  const [range, setRange] = useState<Range>('1M');
+  const [adding, setAdding] = useState<null | { category?: Category }>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  useEffect(() => {
+    const on = () => { setRoute(parse(location.hash)); window.scrollTo(0, 0); };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+
+  useEffect(() => { document.body.classList.toggle('private', hide); }, [hide]);
+
+  const refresh = useCallback(async (quiet = false) => {
+    const s = useStore.getState();
+    if (!s.settings.finnhubKey) { if (!quiet) toast('Add a Finnhub API key in Settings first'); return; }
+    setRefreshing(true);
+    const r = await s.refreshPrices();
+    setRefreshing(false);
+    if (!quiet || r.failed.length) {
+      toast(r.failed.length ? `Updated ${r.updated}; no quote for ${r.failed.map((f) => f.symbol).join(', ')}` : `Updated ${r.updated} price${r.updated === 1 ? '' : 's'}`);
+    }
+  }, []);
+
+  // Keep data from being evicted, and refresh prices on launch / when returning to the app.
+  useEffect(() => {
+    if (!hydrated) return;
+    navigator.storage?.persist?.().catch(() => {});
+    const maybe = () => {
+      const s = useStore.getState();
+      const last = s.settings.lastPriceRefresh ? new Date(s.settings.lastPriceRefresh).getTime() : 0;
+      const hasAuto = s.holdings.some((h) => h.priceSource === 'auto' && h.symbol);
+      if (s.settings.finnhubKey && hasAuto && Date.now() - last > STALE_MS) refresh(true);
+    };
+    maybe();
+    const onVis = () => document.visibilityState === 'visible' && maybe();
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, [hydrated, refresh]);
+
+  if (!hydrated) return <div className="splash">Loading…</div>;
+
+  const title = route.name === 'account' ? accountName ?? 'Account' : route.name === 'investments' ? 'Investments' : route.name === 'settings' ? 'Settings' : 'Accounts';
+  const tab = route.name === 'account' ? null : route.name;
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="pill">
+          {route.name === 'account'
+            ? <button className="icon-btn" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : (location.hash = '#/'))}><Icon.back /></button>
+            : <button className="icon-btn" aria-label={hide ? 'Show amounts' : 'Hide amounts'} onClick={() => useStore.getState().setSettings({ hideAmounts: !hide })}>{hide ? <Icon.eyeOff /> : <Icon.eye />}</button>}
+        </div>
+        <h1>{title}</h1>
+        <div className="pill">
+          <button className={`icon-btn ${refreshing ? 'spin' : ''}`} aria-label="Refresh prices" onClick={() => refresh()} disabled={refreshing}><Icon.refresh /></button>
+        </div>
+      </header>
+
+      {route.name === 'home' && <NetWorthScreen range={range} setRange={setRange} onAdd={(c) => setAdding({ category: c })} />}
+      {route.name === 'investments' && <InvestmentsScreen range={range} setRange={setRange} onAdd={() => setAdding({ category: 'investment' })} onRefresh={() => refresh()} refreshing={refreshing} />}
+      {route.name === 'settings' && <SettingsScreen />}
+      {route.name === 'account' && <AccountScreen key={route.id} id={route.id} range={range} setRange={setRange} />}
+
+      <nav className="tabbar">
+        <div className="tabs">
+          <a className={`tab ${tab === 'home' ? 'on' : ''}`} href="#/" aria-label="Accounts"><Icon.layers /></a>
+          <a className={`tab ${tab === 'investments' ? 'on' : ''}`} href="#/investments" aria-label="Investments"><Icon.pie /></a>
+          <a className={`tab ${tab === 'settings' ? 'on' : ''}`} href="#/settings" aria-label="Settings"><Icon.gear /></a>
+        </div>
+        <button className="fab" aria-label="Add account" onClick={() => setAdding({ category: route.name === 'investments' ? 'investment' : undefined })}><Icon.plus /></button>
+      </nav>
+
+      {adding && <AccountForm defaultCategory={adding.category} onClose={() => setAdding(null)} onCreated={(id) => (location.hash = `#/account/${id}`)} />}
+      <ToastHost />
+    </div>
+  );
+}

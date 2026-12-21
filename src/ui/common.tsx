@@ -1,0 +1,161 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { allocationTotal, type AllocationDollars, type Change } from '../core/calc';
+import { RANGES, RANGE_LABEL, type Range } from '../core/dates';
+import { money, pct } from '../core/format';
+import { ASSET_CLASSES, ASSET_CLASS_LABEL, type Allocation, type AssetClass } from '../core/types';
+import { Icon } from './icons';
+
+export const Money = ({ v, className = '' }: { v: number; className?: string }) => (
+  <span className={`num amt-p ${className}`}>{money(v)}</span>
+);
+
+export function ChangeLine({ change, range, invert }: { change: Change; range: Range; invert?: boolean }) {
+  const up = change.amount >= 0;
+  const good = invert ? !up : up;
+  const flat = Math.abs(change.amount) < 0.005;
+  return (
+    <div className="change">
+      <span className={flat ? 'muted' : good ? 'pos' : 'neg'} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+        {!flat && <span style={{ width: 16, height: 16, display: 'inline-grid' }}>{up ? <Icon.up /> : <Icon.down />}</span>}
+        <span className="amt num amt-p">{money(Math.abs(change.amount))}</span>
+        {change.pct !== null && <span className="num">({pct(Math.abs(change.pct))})</span>}
+      </span>
+      <span className="period">{RANGE_LABEL[range]}</span>
+    </div>
+  );
+}
+
+export function RangePicker({ value, onChange }: { value: Range; onChange: (r: Range) => void }) {
+  return (
+    <div className="ranges" role="tablist">
+      {RANGES.map((r) => (
+        <button key={r} className={r === value ? 'on' : ''} onClick={() => onChange(r)} role="tab" aria-selected={r === value}>{r}</button>
+      ))}
+    </div>
+  );
+}
+
+const PALETTE = ['#1f5fae', '#3b8fd1', '#6b3fa0', '#0f7a5a', '#c2410c', '#b91c1c', '#0e7490', '#4d7c0f', '#9d174d', '#374151'];
+const KNOWN_COLORS: Record<string, string> = { chase: '#1a5bb0', schwab: '#2f8fd6', 'charles schwab': '#2f8fd6', ally: '#5b2a6e', 'u.s. bank': '#c8102e', 'us bank': '#c8102e', citi: '#2b78c5', fidelity: '#3c8a2e', vanguard: '#96151d', 'american express': '#1e6fd0', amex: '#1e6fd0', 'wells fargo': '#c3191e', 'bank of america': '#d4001a', 'capital one': '#0e4b7c' };
+
+export function Avatar({ name }: { name: string }) {
+  const key = name.trim().toLowerCase();
+  let hash = 0;
+  for (const ch of key) hash = (hash * 31 + ch.charCodeAt(0)) | 0;
+  const color = KNOWN_COLORS[key] ?? PALETTE[Math.abs(hash) % PALETTE.length];
+  const initials = name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('') || '?';
+  return <div className="avatar" style={{ background: color }} aria-hidden>{initials}</div>;
+}
+
+/** Short label for a holding: its ticker, or initials of its name (e.g. "Target Date 2055 Trust" -> "TD"). */
+export const badge = (symbol: string | undefined, name: string) => {
+  if (symbol) return symbol.slice(0, 5).toUpperCase();
+  if (name === 'Cash') return '$';
+  const words = name.replace(/[^A-Za-z0-9& ]/g, ' ').split(/\s+/).filter((w) => w && !/^\d+$/.test(w) && !['FUND', 'TRUST', 'INDEX', 'THE', 'OF'].includes(w.toUpperCase()));
+  return (words.slice(0, 3).map((w) => w[0]).join('') || name.slice(0, 2)).toUpperCase();
+};
+
+export function AllocBar({ dollars, thin }: { dollars: AllocationDollars | Allocation; thin?: boolean }) {
+  const total = ASSET_CLASSES.reduce((s, c) => s + (dollars[c] || 0), 0);
+  if (!total) return <div className={`alloc-bar ${thin ? 'thin' : ''}`} style={{ background: 'var(--hair)' }} />;
+  return (
+    <div className={`alloc-bar ${thin ? 'thin' : ''}`} title={ASSET_CLASSES.map((c) => `${ASSET_CLASS_LABEL[c]} ${pct(dollars[c] / total, 0)}`).join(', ')}>
+      {ASSET_CLASSES.filter((c) => dollars[c] > 0).map((c) => (
+        <i key={c} style={{ flex: dollars[c] / total, background: `var(--c-${c})` }} />
+      ))}
+    </div>
+  );
+}
+
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => { document.body.style.overflow = prev; window.removeEventListener('keydown', onKey); };
+  }, [onClose]);
+  return (
+    <>
+      <div className="scrim" onClick={onClose} />
+      <div className="sheet" role="dialog" aria-label={title}>
+        <div className="grabber" />
+        <div className="sheet-head">
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon.close /></button>
+          <h3>{title}</h3>
+          <div style={{ width: 38 }} />
+        </div>
+        <div className="sheet-body">{children}</div>
+      </div>
+    </>
+  );
+}
+
+export function Seg<T extends string>({ value, options, onChange, wrap }: {
+  value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; wrap?: boolean;
+}) {
+  return (
+    <div className={`seg ${wrap ? 'wrap' : ''}`}>
+      {options.map((o) => (
+        <button type="button" key={o.value} className={o.value === value ? 'on' : ''} onClick={() => onChange(o.value)}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} className={`toggle ${on ? 'on' : ''}`} onClick={() => onChange(!on)} />;
+}
+
+const PRESETS: { label: string; alloc: Partial<Allocation> }[] = [
+  { label: '100% Equities', alloc: { equity: 100 } },
+  { label: '100% Fixed Income', alloc: { fixedIncome: 100 } },
+  { label: '100% Cash', alloc: { cash: 100 } },
+  { label: '100% Alternatives', alloc: { alternatives: 100 } },
+  { label: '90/10', alloc: { equity: 90, fixedIncome: 10 } },
+  { label: '60/40', alloc: { equity: 60, fixedIncome: 40 } },
+];
+
+/** Edit a percentage split across asset classes. Must total 100. */
+export function AllocationEditor({ value, onChange }: { value: Allocation; onChange: (a: Allocation) => void }) {
+  const total = allocationTotal(value);
+  const set = (c: AssetClass, raw: string) => {
+    const n = raw === '' ? 0 : Math.max(0, Math.min(100, Number(raw)));
+    if (!isNaN(n)) onChange({ ...value, [c]: n });
+  };
+  return (
+    <div className="field">
+      <span className="lbl">Asset class split</span>
+      <div className="presets">
+        {PRESETS.map((p) => (
+          <button type="button" key={p.label} onClick={() => onChange({ equity: 0, fixedIncome: 0, cash: 0, alternatives: 0, ...p.alloc })}>{p.label}</button>
+        ))}
+      </div>
+      <div className="alloc-grid">
+        {ASSET_CLASSES.map((c) => (
+          <label key={c} className="alloc-cell">
+            <span className="swatch" style={{ background: `var(--c-${c})` }} />
+            <span className="n">{ASSET_CLASS_LABEL[c]}</span>
+            <input inputMode="decimal" value={value[c] ? String(value[c]) : ''} placeholder="0" onChange={(e) => set(c, e.target.value)} />
+            <span className="muted">%</span>
+          </label>
+        ))}
+      </div>
+      <div className={`hint ${Math.abs(total - 100) > 0.01 ? 'err' : ''}`} style={{ marginTop: 8 }}>
+        {Math.abs(total - 100) > 0.01 ? `Total is ${+total.toFixed(2)}%; it needs to add up to 100%.` : 'Adds up to 100%.'}
+      </div>
+    </div>
+  );
+}
+
+let toastTimer: number | undefined;
+let pushToast: ((m: string) => void) | null = null;
+export const toast = (m: string) => pushToast?.(m);
+export function ToastHost() {
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    pushToast = (m) => { setMsg(m); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => setMsg(null), 2800); };
+    return () => { pushToast = null; };
+  }, []);
+  return msg ? <div className="toast" role="status">{msg}</div> : null;
+}
