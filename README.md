@@ -201,3 +201,8 @@ src/ui/      React screens, forms and SVG charts.
 - **Native Swift**: `src/core/types.ts` is the data model and `src/core/io.ts` defines the
   versioned backup format (`schemaVersion`, now 2: v1 files are read as all-USD), so a Swift app can import an exported backup with full history.
   The fixture in `src/core/calc.test.ts` has known answers a port should reproduce exactly.
+
+## Releases
+
+The version from `package.json` and the build's commit are shown at the bottom of Settings.
+Bump the version in `package.json` with each release.

@@ -6,12 +6,16 @@ import { ASSET_CLASS_LABEL, type Allocation } from '../core/types';
 import { useStore } from '../state/store';
 import { AllocationEditor, Seg, Sheet, toast } from './common';
 
+/** 95 → "95", 94.74 → "94.7". */
+const tp = (n: number) => (Math.abs(n - Math.round(n)) < 0.05 ? n.toFixed(0) : n.toFixed(1));
 const pts = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)} pts`;
 
 /** Target mix vs. actual, with the trades to get back to it. */
 export function TargetCard({ dollars: all, excessCash = 0 }: { dollars: AllocationDollars; excessCash?: number }) {
   // Cash has its own goal: the target covers invested money only.
-  const target = investedTarget(useStore((s) => s.settings.targetAllocation));
+  const saved = useStore((s) => s.settings.targetAllocation);
+  const target = investedTarget(saved);
+  const oldCash = saved?.cash ?? 0;
   const dollars = investedDollars(all);
   const band = useStore((s) => s.settings.driftBand ?? 5);
   const [editing, setEditing] = useState(false);
@@ -46,12 +50,19 @@ export function TargetCard({ dollars: all, excessCash = 0 }: { dollars: Allocati
           ? <>{ASSET_CLASS_LABEL[worst.cls]} is <b>{Math.abs(worst.drift).toFixed(1)} points {worst.drift > 0 ? 'over' : 'under'}</b> target{off.length > 1 ? `, and ${off.length - 1} more outside the ±${band}-point band` : ` (band ±${band})`}.</>
           : <>Within ±{band} points of target. {worst && Math.abs(worst.drift) >= 0.5 ? `Largest drift: ${ASSET_CLASS_LABEL[worst.cls]} ${pts(worst.drift)}.` : ''}</>}
       </div>
+      {oldCash > 0 && (
+        <div className="drift-status" style={{ background: 'var(--card-2)' }}>
+          Your target included {tp(oldCash)}% cash. Cash now has its own goal, so the rest was scaled up to 100%
+          ({rows.filter((r) => r.targetPct > 0).map((r) => `${tp(r.targetPct)}% ${ASSET_CLASS_LABEL[r.cls].toLowerCase()}`).join(', ')}).{' '}
+          <button className="link" onClick={() => setEditing(true)}>Set your target</button>
+        </div>
+      )}
       {rows.map((r) => (
         <div key={r.cls} className="drift-row">
           <div className="drift-top">
             <span className="swatch" style={{ background: `var(--c-${r.cls})` }} />
             <span className="name">{ASSET_CLASS_LABEL[r.cls]}</span>
-            <span className="num muted">{r.currentPct.toFixed(1)}% <span style={{ opacity: 0.6 }}>/ {r.targetPct.toFixed(0)}%</span></span>
+            <span className="num muted">{r.currentPct.toFixed(1)}% <span style={{ opacity: 0.6 }}>/ {tp(r.targetPct)}%</span></span>
             <span className={`num drift-pts ${Math.abs(r.drift) > band ? 'warn' : ''}`}>{pts(r.drift)}</span>
           </div>
           <div className="drift-bar">

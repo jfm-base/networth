@@ -136,7 +136,10 @@ export function SettingsScreen() {
           {confirmReset ? (data.settings.githubBackup?.sync !== false && data.settings.githubBackup?.enabled ? 'Tap again to erase this device (sync turns off; GitHub keeps your data)' : 'Tap again to erase everything') : 'Erase all data'}
         </button>
       </div>
-      <p className="hint" style={{ textAlign: 'center', margin: '18px 0' }}>Net Worth · data stored on this device only</p>
+      <p className="hint app-version" style={{ textAlign: 'center', margin: '18px 0' }}>
+        Net Worth {__APP_VERSION__}{__APP_COMMIT__ && <> · build {__APP_COMMIT__}</>}<br />
+        Released {new Date(__APP_BUILT__).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}
+      </p>
     </>
   );
 }
