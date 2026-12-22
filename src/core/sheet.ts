@@ -374,6 +374,11 @@ export function planImport(current: AppData, text: string, fx: Fx = identityFx()
         if (prev.size) plan.replacedHoldings.push(acct.name);
       }
     }
+    // Entries up to a date count as reviewed then (a spreadsheet with today's values = updated today).
+    if (lastValueDate) {
+      const at = lastValueDate === today() ? new Date().toISOString() : `${lastValueDate}T12:00:00.000Z`;
+      if (!acct.reviewedAt || at > acct.reviewedAt) acct.reviewedAt = at;
+    }
     // Balance accounts: the live balance follows the newest entry.
     if (acct.tracking === 'balance') {
       const last = d.snapshots[acct.id]?.at(-1);

@@ -9,6 +9,7 @@ import { getFx } from '../state/fx';
 import { selectData, useStore } from '../state/store';
 import { Avatar, Seg, badge } from './common';
 import { MoneyInput } from './forms';
+import { staleAccounts } from '../core/stale';
 
 const ORDER: Category[] = ['cash', 'investment', 'property', 'credit', 'loan'];
 
@@ -17,12 +18,13 @@ const ORDER: Category[] = ['cash', 'investment', 'property', 'credit', 'loan'];
  * value, so a monthly update takes a minute. "No change" still records today's
  * value, which keeps history even and clears the reminder.
  */
-export function UpdateScreen() {
+export function UpdateScreen({ staleOnly }: { staleOnly?: boolean }) {
   // Fix the list and the starting totals when the flow opens.
   const [start] = useState(() => {
     const d = selectData(useStore.getState());
     const fx = getFx();
-    const accounts = ORDER.flatMap((c) => activeAccounts(d).filter((a) => a.category === c));
+    const stale = staleOnly ? new Set(staleAccounts(d).map((s) => s.account.id)) : null;
+    const accounts = ORDER.flatMap((c) => activeAccounts(d).filter((a) => a.category === c && (!stale || stale.has(a.id))));
     const flowIds = new Set(Object.values(d.flows ?? {}).flat().map((f) => f.id));
     return { accounts, before: totals(d, activeAccounts(d), fx), values: new Map(accounts.map((a) => [a.id, accountValue(d, a, fx)])), flowIds };
   });
@@ -31,7 +33,7 @@ export function UpdateScreen() {
   const accounts = start.accounts;
 
   if (!accounts.length) {
-    return <div className="card card-pad" style={{ marginTop: 16 }}><p style={{ margin: 0 }}>Add an account first, then come back here to update balances.</p></div>;
+    return <div className="card card-pad" style={{ marginTop: 16 }}><p style={{ margin: 0 }}>{staleOnly ? 'All your accounts are up to date.' : 'Add an account first, then come back here to update balances.'}</p></div>;
   }
   if (i >= accounts.length) return <Summary before={start.before} values={start.values} flowIds={start.flowIds} accounts={accounts} changed={changed} onRestart={() => setI(0)} />;
 

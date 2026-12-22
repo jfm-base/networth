@@ -29,6 +29,12 @@ const putFlow = (flows: Record<string, Flow[]>, f: Flow): Record<string, Flow[]>
   [f.accountId]: [...(flows[f.accountId] ?? []).filter((x) => x.id !== f.id), f].sort((a, b) => a.date.localeCompare(b.date)),
 });
 
+/** Mark an account as just updated by you. */
+const reviewed = (accounts: Account[], id: string): Account[] => {
+  const now = new Date().toISOString();
+  return accounts.map((a) => (a.id === id ? { ...a, reviewedAt: now } : a));
+};
+
 /** Put `item` back at `index` (or the end) unless something with its id is already there. */
 const reinsert = <T extends { id: string }>(list: T[], item: T, index: number): T[] =>
   list.some((x) => x.id === item.id) ? list : [...list.slice(0, index), item, ...list.slice(index)];
@@ -84,7 +90,8 @@ export const useStore = create<Store>()(
 
       addAccount(input) {
         const id = uid();
-        const a: Account = { ...input, id, createdAt: new Date().toISOString(), balanceUpdatedAt: new Date().toISOString() };
+        const now = new Date().toISOString();
+        const a: Account = { ...input, id, createdAt: now, balanceUpdatedAt: now, reviewedAt: now };
         setState((s) => {
           const d = { ...dataOf(s), accounts: [...s.accounts, a] };
           return { accounts: d.accounts, snapshots: snapToday(d, id) };
@@ -94,9 +101,10 @@ export const useStore = create<Store>()(
 
       updateAccount(id, patch) {
         setState((s) => {
-          const accounts = s.accounts.map((a) => (a.id === id ? { ...a, ...patch } : a));
-          const d = { ...dataOf(s), accounts };
           const valueChanged = 'balance' in patch || 'tracking' in patch;
+          const reviewed = 'balance' in patch ? { reviewedAt: new Date().toISOString() } : {};
+          const accounts = s.accounts.map((a) => (a.id === id ? { ...a, ...patch, ...reviewed } : a));
+          const d = { ...dataOf(s), accounts };
           return { accounts, snapshots: valueChanged ? snapToday(d, id) : s.snapshots };
         });
       },
@@ -137,7 +145,7 @@ export const useStore = create<Store>()(
           const list = upsertSnapshot(s.snapshots[id], { accountId: id, date, value });
           const isLatest = list[list.length - 1].date === date;
           const accounts = isLatest
-            ? s.accounts.map((a) => (a.id === id ? { ...a, balance: value, balanceUpdatedAt: new Date().toISOString() } : a))
+            ? s.accounts.map((a) => (a.id === id ? { ...a, balance: value, balanceUpdatedAt: new Date().toISOString(), reviewedAt: new Date().toISOString() } : a))
             : s.accounts;
           return { accounts, snapshots: { ...s.snapshots, [id]: list }, settings: touched(s.settings) };
         });
@@ -162,7 +170,7 @@ export const useStore = create<Store>()(
       confirmAccount(id) {
         setState((s) => {
           const nowIso = new Date().toISOString();
-          const accounts = s.accounts.map((a) => (a.id === id && a.tracking === 'balance' ? { ...a, balanceUpdatedAt: nowIso } : a));
+          const accounts = s.accounts.map((a) => (a.id !== id ? a : a.tracking === 'balance' ? { ...a, balanceUpdatedAt: nowIso, reviewedAt: nowIso } : { ...a, reviewedAt: nowIso }));
           return { accounts, snapshots: snapToday({ ...dataOf(s), accounts }, id), settings: touched(s.settings) };
         });
       },
@@ -201,8 +209,9 @@ export const useStore = create<Store>()(
           const h: Holding = { ...input, id };
           const exists = s.holdings.some((x) => x.id === id);
           const holdings = exists ? s.holdings.map((x) => (x.id === id ? h : x)) : [...s.holdings, h];
-          const d = { ...dataOf(s), holdings };
-          return { holdings, snapshots: snapToday(d, h.accountId), settings: touched(s.settings) };
+          const accounts = reviewed(s.accounts, h.accountId);
+          const d = { ...dataOf(s), accounts, holdings };
+          return { accounts, holdings, snapshots: snapToday(d, h.accountId), settings: touched(s.settings) };
         });
         return id;
       },
@@ -214,8 +223,9 @@ export const useStore = create<Store>()(
         setState((s) => {
           const h = s.holdings.find((x) => x.id === id);
           const holdings = s.holdings.filter((x) => x.id !== id);
-          const d = { ...dataOf(s), holdings };
-          return { holdings, snapshots: h ? snapToday(d, h.accountId) : s.snapshots };
+          const accounts = h ? reviewed(s.accounts, h.accountId) : s.accounts;
+          const d = { ...dataOf(s), accounts, holdings };
+          return { accounts, holdings, snapshots: h ? snapToday(d, h.accountId) : s.snapshots };
         });
         return () => {
           if (!removed) return;

@@ -7,6 +7,8 @@ import { pushSupport } from '../core/webpush';
 import { disablePush, enablePush, jobStatus, sendTestPush, syncReminders, updateDue, type JobStatus } from '../state/reminders';
 import { useStore } from '../state/store';
 import { toast } from './common';
+import { DEFAULT_STALE_DAYS, STALE_CHOICES, staleAccounts } from '../core/stale';
+import { useData } from '../state/store';
 
 const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
@@ -69,6 +71,12 @@ export function RemindersCard() {
         </p>
       )}
       {on && <PushSection />}
+      <label className="field" style={{ marginTop: on ? 14 : 0, marginBottom: 0 }}><span className="lbl">Flag accounts not updated in</span>
+        <select className="input" value={s.staleDays ?? DEFAULT_STALE_DAYS} onChange={(e) => setSettings({ staleDays: +e.target.value, staleDismissedAt: undefined })}>
+          {STALE_CHOICES.map((d) => <option key={d} value={d}>{d ? `${d} days` : 'Never'}</option>)}
+        </select>
+      </label>
+      <p className="hint" style={{ margin: '8px 4px 0' }}>Marks each account you haven't entered or confirmed in that time. Automatic price updates don't count, since share counts can change too.</p>
     </div>
   );
 }
@@ -132,6 +140,30 @@ function PushSection() {
 }
 
 /** "Time to update" banner for the Accounts screen. */
+/** Accounts not updated for a while (hidden while the general update reminder shows, or for 14 days after Dismiss). */
+export function StaleBanner() {
+  const data = useData();
+  const s = data.settings;
+  const stale = staleAccounts(data);
+  const snoozed = s.staleDismissedAt && Date.now() - new Date(s.staleDismissedAt).getTime() < 14 * 86400000;
+  if (!stale.length || snoozed || updateDue(s)) return null;
+  const days = s.staleDays ?? DEFAULT_STALE_DAYS;
+  const names = stale.map((x) => x.account.name);
+  const list = names.length <= 2 ? names.join(' and ') : `${names[0]}, ${names[1]} and ${names.length - 2} more`;
+  return (
+    <div className="banner due-banner stale-banner">
+      <div style={{ flex: 1 }}>
+        <b>{stale.length === 1 ? '1 account needs' : `${stale.length} accounts need`} an update.</b>
+        <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{list} {stale.length === 1 ? "hasn't" : "haven't"} been updated in over {days} days.</div>
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+        <a className="btn small primary" href="#/update/stale">Update</a>
+        <button className="btn small" onClick={() => useStore.getState().setSettings({ staleDismissedAt: new Date().toISOString() })}>Dismiss</button>
+      </div>
+    </div>
+  );
+}
+
 export function UpdateDueBanner() {
   const s = useStore((st) => st.settings);
   const hasAccounts = useStore((st) => st.accounts.length > 0);

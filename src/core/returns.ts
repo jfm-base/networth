@@ -35,6 +35,8 @@ export interface GrowthOptions {
   end?: ISODate;
   /** Single account in its own currency, starting at its first entry. */
   native?: boolean;
+  /** Explicit period start (overrides the range). */
+  start?: ISODate;
 }
 
 interface Item { date: ISODate; amount: number; kind: 'flow' | 'opening' }
@@ -43,7 +45,7 @@ interface Item { date: ISODate; amount: number; kind: 'flow' | 'opening' }
 function prepare(data: AppData, accounts: Account[], range: Range, opts: GrowthOptions) {
   const { fx = identityFx(), end = today(), native = false } = opts;
   const earliest = earliestDate(data, accounts);
-  let start = rangeStart(range, end, earliest);
+  let start = opts.start ?? rangeStart(range, end, earliest);
   if (native && earliest && earliest > start) start = earliest;
   const to = (a: Account, v: number, d?: ISODate) => (native ? v : convert(fx, v, accountCcy(a), fx.base, d));
   const live = end === today();

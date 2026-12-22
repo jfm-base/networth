@@ -176,7 +176,7 @@ export function ToastHost() {
 }
 
 /** Share a file via the iOS share sheet (Save to Files, Mail, …), or download it elsewhere. */
-export async function shareOrDownload(filename: string, text: string, type: string) {
+export async function shareOrDownload(filename: string, text: BlobPart, type: string) {
   const file = new File([text], filename, { type });
   const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
   if (nav.canShare?.({ files: [file] })) {

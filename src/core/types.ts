@@ -63,6 +63,8 @@ export interface Account {
   createdAt: string; // ISO timestamp
   closed?: boolean;
   balanceUpdatedAt?: string; // ISO timestamp
+  /** Last time you entered or confirmed this account's value (not automatic price refreshes). */
+  reviewedAt?: string;
 }
 
 export interface Holding {
@@ -165,6 +167,10 @@ export interface Settings {
   lastPriceRefresh?: string;
   lastBackupAt?: string;
   hideAmounts?: boolean;
+  /** Flag accounts not updated for this many days (0 = off). Default 60. */
+  staleDays?: number;
+  /** When the stale-accounts banner was last dismissed (it returns after 14 days). */
+  staleDismissedAt?: string;
   /** Light, dark, or follow the device (default). */
   theme?: 'system' | 'light' | 'dark';
   /** Retirement readiness plan. */

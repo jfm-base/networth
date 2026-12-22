@@ -11,7 +11,8 @@ import { syncReminders } from './state/reminders';
 import { useStore } from './state/store';
 import { AccountScreen } from './ui/AccountScreen';
 import { PromptHost, ToastHost, toast } from './ui/common';
-import { UpdateDueBanner } from './ui/Reminders';
+import { StaleBanner, UpdateDueBanner } from './ui/Reminders';
+import { ReviewScreen } from './ui/ReviewScreen';
 import { UpdateScreen } from './ui/UpdateScreen';
 import { LockScreen, useAppLock } from './ui/Lock';
 import { TokenExpiryBanner } from './ui/GitHubBackup';
@@ -23,7 +24,7 @@ import { SettingsScreen } from './ui/SettingsScreen';
 import { RetirementScreen } from './ui/RetirementScreen';
 import { applyTheme } from './ui/theme';
 
-type Route = { name: 'home' } | { name: 'investments' } | { name: 'retirement' } | { name: 'settings' } | { name: 'update' } | { name: 'account'; id: string };
+type Route = { name: 'home' } | { name: 'investments' } | { name: 'retirement' } | { name: 'settings' } | { name: 'update'; stale?: boolean } | { name: 'review'; year?: number } | { name: 'account'; id: string };
 
 const parse = (h: string): Route => {
   const m = h.match(/^#\/account\/(.+)$/);
@@ -32,6 +33,9 @@ const parse = (h: string): Route => {
   if (h === '#/retirement') return { name: 'retirement' };
   if (h === '#/settings') return { name: 'settings' };
   if (h === '#/update') return { name: 'update' };
+  if (h === '#/update/stale') return { name: 'update', stale: true };
+  const rv = h.match(/^#\/review(?:\/(\d{4}))?$/);
+  if (rv) return { name: 'review', year: rv[1] ? +rv[1] : undefined };
   return { name: 'home' };
 };
 
@@ -144,8 +148,8 @@ export default function App() {
   if (!hydrated) return <div className="splash">Loading…</div>;
   if (locked) return <LockScreen onUnlock={unlock} />;
 
-  const sub = route.name === 'account' || route.name === 'update';
-  const title = route.name === 'update' ? 'Update balances' : route.name === 'account' ? accountName ?? 'Account' : route.name === 'investments' ? 'Investments' : route.name === 'retirement' ? 'Retirement' : route.name === 'settings' ? 'Settings' : 'Accounts';
+  const sub = route.name === 'account' || route.name === 'update' || route.name === 'review';
+  const title = route.name === 'review' ? 'Year in review' : route.name === 'update' ? (route.stale ? 'Update stale accounts' : 'Update balances') : route.name === 'account' ? accountName ?? 'Account' : route.name === 'investments' ? 'Investments' : route.name === 'retirement' ? 'Retirement' : route.name === 'settings' ? 'Settings' : 'Accounts';
   const tab = sub ? null : route.name;
 
   return (
@@ -169,11 +173,13 @@ export default function App() {
       )}
       {route.name === 'home' && <TokenExpiryBanner />}
       {route.name === 'home' && <UpdateDueBanner />}
+      {route.name === 'home' && <StaleBanner />}
       {route.name === 'home' && <NetWorthScreen range={range} setRange={setRange} onAdd={(c) => setAdding({ category: c })} />}
       {route.name === 'investments' && <InvestmentsScreen range={range} setRange={setRange} onAdd={() => setAdding({ category: 'investment' })} onRefresh={() => refresh()} refreshing={refreshing} />}
       {route.name === 'retirement' && <RetirementScreen />}
       {route.name === 'settings' && <SettingsScreen />}
-      {route.name === 'update' && <UpdateScreen />}
+      {route.name === 'update' && <UpdateScreen key={route.stale ? 's' : 'a'} staleOnly={route.stale} />}
+      {route.name === 'review' && <ReviewScreen year={route.year} />}
       {route.name === 'account' && <AccountScreen key={route.id} id={route.id} range={range} setRange={setRange} />}
 
       <nav className="tabbar">

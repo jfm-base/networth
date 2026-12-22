@@ -11,6 +11,8 @@ import type { Fx } from '../core/fx';
 import { AreaChart } from './charts';
 import { Avatar, ChangeLine, Money, RangePicker } from './common';
 import { Icon } from './icons';
+import { DEFAULT_STALE_DAYS, daysSince, lastReviewed } from '../core/stale';
+import { reviewYears } from '../core/review';
 
 type Filter = 'net' | 'cash' | 'investment' | 'debts';
 const FILTERS: { value: Filter; label: string }[] = [
@@ -80,6 +82,8 @@ export function NetWorthScreen({ onAdd, range, setRange }: { onAdd: (c?: Categor
         </div>
       )}
 
+      {filter === 'net' && <ReviewLink data={data} />}
+
       {closed.length > 0 && filter === 'net' && (
         <>
           <button className="section-title link" style={{ display: 'block', textTransform: 'none', letterSpacing: 0 }} onClick={() => setShowClosed(!showClosed)}>
@@ -137,6 +141,9 @@ function AccountRow({ data, fx, a, range }: { data: AppData; fx: Fx; a: Account;
   const updated = a.tracking === 'holdings'
     ? data.holdings.filter((h) => h.accountId === a.id).map((h) => h.priceUpdatedAt).sort().pop()
     : a.balanceUpdatedAt;
+  const staleDays = data.settings.staleDays ?? DEFAULT_STALE_DAYS;
+  const age = daysSince(lastReviewed(data, a));
+  const stale = !!staleDays && !a.closed && age > staleDays;
   const util = a.category === 'credit' && a.creditLimit ? Math.min(1, v / a.creditLimit) : null;
   const liab = isLiability(a.category);
   return (
@@ -145,7 +152,9 @@ function AccountRow({ data, fx, a, range }: { data: AppData; fx: Fx; a: Account;
       <div className="main">
         <div className="title">{a.name}{a.closed ? ' (closed)' : ''}</div>
         <div className="subtitle">
-          <span>{a.institution ? `${a.institution} · ` : ''}{a.subtype}</span>
+          {stale
+            ? <span className="stale-tag"><i />Not updated in {age} days</span>
+            : <span>{a.institution ? `${a.institution} · ` : ''}{a.subtype}</span>}
           {util !== null && <span className="util" title={`${pct(util, 0)} utilization`}><i style={{ width: `${util * 100}%`, background: util > 0.3 ? 'var(--neg)' : 'var(--pos)' }} /></span>}
         </div>
       </div>
@@ -160,6 +169,21 @@ function AccountRow({ data, fx, a, range }: { data: AppData; fx: Fx; a: Account;
         </div>
       </div>
     </button>
+  );
+}
+
+/** Entry to the year in review: last year during January, otherwise this year. */
+function ReviewLink({ data }: { data: AppData }) {
+  const years = reviewYears(data);
+  if (!years.length) return null;
+  const now = new Date();
+  const year = now.getMonth() === 0 && years.includes(now.getFullYear() - 1) ? now.getFullYear() - 1 : now.getFullYear();
+  return (
+    <a className="card review-link" href={`#/review/${year}`}>
+      <span className="review-badge">{year}</span>
+      <span className="main"><b>Your {year} in review</b><span className="muted">Net worth, growth, highlights and allocation for the year</span></span>
+      <span className="chev">›</span>
+    </a>
   );
 }
 

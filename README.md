@@ -85,6 +85,20 @@ It shows % funded, the age you could retire, the extra yearly savings needed to 
 and how long the money lasts under each growth rate. It's a simple constant-return model, not advice.
 The plan is saved with your data and backups.
 
+## Year in review
+
+At the bottom of the Accounts screen (last year's during January). For any year with data: net worth
+from Jan 1 to Dec 31 (or today), assets and debts, investments split into money put in and market growth
+with the year's return, highlights (high point, biggest gain and fall, debt paid down, new accounts),
+allocation at the start vs. the end, and each account's change. **Share as image** makes a summary
+picture; with hide amounts on, it shows percentages only.
+
+## Stale accounts
+
+Accounts you haven't entered or confirmed in 60 days (change it in Settings → Reminders, or turn it off)
+are marked on the Accounts screen, with a banner that opens the update flow for just those accounts.
+Automatic price refreshes don't count as an update, since share counts can change too.
+
 ## Appearance
 
 Settings → Appearance: System (follows the iPhone), Light or Dark.
