@@ -10,6 +10,12 @@ import { selectData, useStore } from './store';
 /** Whether the app holds anything of yours (not just sample data) worth backing up. */
 export const hasRealData = () => useStore.getState().accounts.some((a) => !a.id.startsWith(SAMPLE_PREFIX));
 
+/** Record the current data as already backed up (e.g. it just came from another device). */
+export const markBackedUp = () => {
+  const cur = useStore.getState().settings.githubBackup;
+  if (cur) useStore.getState().setSettings({ githubBackup: { ...cur, lastHash: dataHash() } });
+};
+
 export type BackupOutcome = 'uploaded' | 'unchanged' | 'disabled';
 
 const dataHash = () => {

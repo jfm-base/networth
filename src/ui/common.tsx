@@ -199,7 +199,35 @@ let openPrompt: ((wrong: boolean, done: (v: string | null) => void) => void) | n
 export const askPassphrase = (wrong: boolean): Promise<string | null> =>
   new Promise((resolve) => (openPrompt ? openPrompt(wrong, resolve) : resolve(null)));
 
+export interface ChoiceOption<T extends string> { value: T; label: string; hint?: string; primary?: boolean }
+let openChoice: ((req: { title: string; body: string; options: ChoiceOption<string>[]; done: (v: string | null) => void }) => void) | null = null;
+
+/** Ask the user to pick one option. Resolves null if dismissed. */
+export const askChoice = <T extends string>(title: string, body: string, options: ChoiceOption<T>[]): Promise<T | null> =>
+  new Promise((resolve) => (openChoice ? openChoice({ title, body, options, done: (v) => resolve(v as T | null) }) : resolve(null)));
+
+function ChoiceHost() {
+  const [req, setReq] = useState<{ title: string; body: string; options: ChoiceOption<string>[]; done: (v: string | null) => void } | null>(null);
+  useEffect(() => { openChoice = setReq; return () => { openChoice = null; }; }, []);
+  if (!req) return null;
+  const finish = (v: string | null) => { setReq(null); req.done(v); };
+  return (
+    <Sheet title={req.title} onClose={() => finish(null)}>
+      <p className="hint" style={{ margin: '0 4px 16px' }}>{req.body}</p>
+      {req.options.map((o) => (
+        <button key={o.value} className={`btn block choice-btn ${o.primary ? 'primary' : ''}`} onClick={() => finish(o.value)}>
+          <span>{o.label}</span>{o.hint && <small>{o.hint}</small>}
+        </button>
+      ))}
+    </Sheet>
+  );
+}
+
 export function PromptHost() {
+  return <><PassphraseHost /><ChoiceHost /></>;
+}
+
+function PassphraseHost() {
   const [req, setReq] = useState<{ wrong: boolean; done: (v: string | null) => void } | null>(null);
   const [value, setValue] = useState('');
   useEffect(() => {

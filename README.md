@@ -103,6 +103,24 @@ Automatic price refreshes don't count as an update, since share counts can chang
 
 Settings → Appearance: System (follows the iPhone), Light or Dark.
 
+## Sync between devices
+
+With GitHub backup connected, the app also keeps `sync/data.json` in the backup repository up to date
+(encrypted when a backup passphrase is set). Connect the app on another device (e.g. a computer) to the
+same repository and it downloads your data; from then on each device pulls changes when opened, every
+minute while open and before every backup, and pushes its own changes.
+
+- Writes use GitHub's file version (sha), so two devices can never overwrite each other: the second one
+  re-reads, merges and saves again.
+- Merging is per record (account, holding, history entry, contribution, setting): a change made on only
+  one device always survives; if both changed the same record, the device you're using wins, and an
+  edit beats a deletion.
+- An empty app never wipes the others. "Erase all data" turns sync off on that device.
+- The first sync on a device that already has different data of its own asks whether to use GitHub's
+  data, combine both, or keep this device's.
+- Per-device settings (tokens, keys, passphrase, Face ID lock, notifications, theme, hide amounts) and
+  sample data are not synced. Daily backups in `backups/` keep the full history.
+
 ## Spreadsheet export and import
 
 Settings → Spreadsheet. **Current holdings** exports today's state, **Full history** every recorded

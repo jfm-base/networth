@@ -7,10 +7,12 @@ import { useFxStore } from './state/fx';
 import type { Range } from './core/dates';
 import type { Category } from './core/types';
 import { backupToGitHub } from './state/backup';
+import { setSyncUI, syncNow } from './state/sync';
 import { syncReminders } from './state/reminders';
 import { useStore } from './state/store';
 import { AccountScreen } from './ui/AccountScreen';
-import { PromptHost, ToastHost, toast } from './ui/common';
+import { PromptHost, ToastHost, askPassphrase, toast } from './ui/common';
+import { askSyncChoice } from './ui/GitHubBackup';
 import { StaleBanner, UpdateDueBanner } from './ui/Reminders';
 import { ReviewScreen } from './ui/ReviewScreen';
 import { UpdateScreen } from './ui/UpdateScreen';
@@ -109,14 +111,24 @@ export default function App() {
     return () => document.removeEventListener('visibilitychange', onVis);
   }, [hydrated, ccyKey]);
 
-  // Automatic GitHub backup: on launch, ~20s after any change, and when the app goes to the background.
+  // Sync and automatic GitHub backup: on launch, when returning to the app, every minute while open,
+  // ~20s after any change, and when the app goes to the background. Sync always runs first, so a
+  // backup never overwrites another device's changes.
   useEffect(() => {
     if (!hydrated) return;
+    setSyncUI({ askPassphrase, askChoice: askSyncChoice });
     let warned = false;
-    const run = () => backupToGitHub().catch((e) => {
-      if (!warned) { warned = true; toast(`GitHub backup failed: ${(e as Error).message}`); }
-    });
+    const fail = (e: unknown) => { if (!warned) { warned = true; toast(`GitHub sync failed: ${(e as Error).message}`); } };
+    const sync = async () => {
+      const out = await syncNow();
+      if (out === 'pulled' || out === 'merged') toast('Updated with changes from your other device');
+      return out;
+    };
+    const run = () => sync().then(() => backupToGitHub()).then(() => { warned = false; }, fail);
     run();
+    const poll = window.setInterval(() => { if (document.visibilityState === 'visible') sync().catch(fail); }, 60000);
+    const onShow = () => { if (document.visibilityState === 'visible') sync().catch(fail); };
+    document.addEventListener('visibilitychange', onShow);
     let timer: number | undefined;
     const unsub = useStore.subscribe((s, prev) => {
       if (s.accounts !== prev.accounts || s.holdings !== prev.holdings || s.snapshots !== prev.snapshots || s.flows !== prev.flows) {
@@ -126,7 +138,7 @@ export default function App() {
     });
     const onHide = () => { if (document.visibilityState === 'hidden') { clearTimeout(timer); run(); } };
     document.addEventListener('visibilitychange', onHide);
-    return () => { unsub(); clearTimeout(timer); document.removeEventListener('visibilitychange', onHide); };
+    return () => { unsub(); clearTimeout(timer); clearInterval(poll); document.removeEventListener('visibilitychange', onHide); document.removeEventListener('visibilitychange', onShow); };
   }, [hydrated]);
 
   // Push reminders: keep reminders/config.json in the backup repo in step with the schedule.

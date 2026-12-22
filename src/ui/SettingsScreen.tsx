@@ -133,7 +133,7 @@ export function SettingsScreen() {
           : <button className="btn block" onClick={() => { loadSample(); toast('Sample data added'); }}>Add sample data</button>}
         <button className="btn danger block" style={{ marginTop: 10 }}
           onClick={() => { if (confirmReset) { resetAll(); setConfirmReset(false); toast('All data erased'); } else setConfirmReset(true); }}>
-          {confirmReset ? 'Tap again to erase everything' : 'Erase all data'}
+          {confirmReset ? (data.settings.githubBackup?.sync !== false && data.settings.githubBackup?.enabled ? 'Tap again to erase this device (sync turns off; GitHub keeps your data)' : 'Tap again to erase everything') : 'Erase all data'}
         </button>
       </div>
       <p className="hint" style={{ textAlign: 'center', margin: '18px 0' }}>Net Worth · data stored on this device only</p>

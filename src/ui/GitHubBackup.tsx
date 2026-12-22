@@ -3,7 +3,27 @@ import { formatDate, timeAgo } from '../core/dates';
 import { checkRepo, listBackups, parseRepo, tokenExpiry, type RemoteBackup } from '../core/github';
 import { backupToGitHub, hasRealData, restoreFromGitHub } from '../state/backup';
 import { useStore } from '../state/store';
-import { Sheet, Toggle, askPassphrase, toast } from './common';
+import { Sheet, Toggle, askChoice, askPassphrase, toast } from './common';
+import { deviceLabel, syncEnabled, syncNow, type SyncChoice, type SyncOutcome } from '../state/sync';
+
+/** First sync on a device that already has its own, different data. */
+export const askSyncChoice = () => askChoice<SyncChoice>(
+  'Sync with your other devices',
+  'GitHub already has data from another device, and this device has different data of its own. Which should be kept? Daily backups in the repository are kept either way.',
+  [
+    { value: 'remote', label: "Use GitHub's data", hint: 'Replaces what is on this device', primary: true },
+    { value: 'merge', label: 'Combine both', hint: 'Keeps accounts from both; may create duplicates' },
+    { value: 'local', label: "Keep this device's data", hint: 'Replaces the synced data on your other devices' },
+  ],
+);
+
+const SYNC_TOAST: Partial<Record<SyncOutcome, string>> = {
+  pulled: 'Synced: this device now has your latest data',
+  merged: 'Synced: changes from both devices combined',
+  pushed: 'Synced: your other devices will get these changes',
+  'in-sync': 'Already in sync',
+  waiting: 'Sync is waiting for your answer',
+};
 
 export function GitHubBackupCard() {
   const cfg = useStore((s) => s.settings.githubBackup);
@@ -32,6 +52,10 @@ export function GitHubBackupCard() {
       setSettings({ githubBackup: { ...cfg, ...parsed, token: tok, enabled: true, tokenExpiresAt: expires || (token.trim() ? undefined : cfg?.tokenExpiresAt), lastError: undefined } });
       setToken('');
       setShowHelp(false);
+      // Another device already syncs here: bring its data in (or merge) before anything else.
+      const out = await syncNow({ manual: true }).catch((e) => { toast((e as Error).message); return 'off' as SyncOutcome; });
+      if (out === 'pulled' || out === 'merged') { toast(SYNC_TOAST[out]!); await backupToGitHub().catch(() => {}); return; }
+      if (out === 'waiting') return;
       const found = await listBackups(useStore.getState().settings.githubBackup!).catch(() => [] as RemoteBackup[]);
       // A new or reinstalled app has nothing yet: never upload that over a real backup. Offer to restore instead.
       if (!hasRealData()) {
@@ -53,7 +77,7 @@ export function GitHubBackupCard() {
   const backupNow = async () => {
     setBusy('backup');
     if (!hasRealData()) { setBusy(null); toast('Nothing to back up yet. Restore a backup first, or add an account.'); return; }
-    try { await backupToGitHub(true); toast('Backed up to GitHub'); }
+    try { await syncNow({ manual: true }); await backupToGitHub(true); toast('Backed up to GitHub'); }
     catch (e) { toast((e as Error).message); }
     finally { setBusy(null); }
   };
@@ -83,6 +107,7 @@ export function GitHubBackupCard() {
                 {cfg.enabled ? 'Saves automatically when you open the app and shortly after each change. ' : 'Paused. '}
                 Last backup: <b>{timeAgo(cfg.lastBackupAt)}</b>.
               </p>}
+          <SyncSection />
           <TokenExpiryLine expiresAt={cfg.tokenExpiresAt} onSet={(d) => { setExpires(d); setSettings({ githubBackup: { ...cfg, tokenExpiresAt: d || undefined } }); }} />
           <div className="btn-row">
             <button className="btn primary" onClick={backupNow} disabled={!!busy}>{busy === 'backup' ? 'Saving…' : 'Back up now'}</button>
@@ -117,6 +142,41 @@ export function GitHubBackupCard() {
       <ConnectFields repoInput={repoInput} setRepoInput={setRepoInput} token={token} setToken={setToken} expires={expires} setExpires={setExpires} />
       {error && <p className="hint err">{error}</p>}
       <button className="btn primary block" onClick={connect} disabled={!!busy}>{busy === 'connect' ? 'Connecting…' : 'Connect'}</button>
+    </div>
+  );
+}
+
+function SyncSection() {
+  const cfg = useStore((s) => s.settings.githubBackup)!;
+  const setSettings = useStore((s) => s.setSettings);
+  const [busy, setBusy] = useState(false);
+  const on = cfg.sync !== false;
+  const run = async () => {
+    setBusy(true);
+    try { const out = await syncNow({ manual: true }); toast(SYNC_TOAST[out] ?? 'Sync is off'); }
+    catch (e) { toast((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  const toggle = async (v: boolean) => {
+    setSettings({ githubBackup: { ...cfg, sync: v, syncError: undefined } });
+    if (v) run();
+  };
+  return (
+    <div className="sync-box">
+      <div className="sync-row">
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 500 }}>Sync with other devices</div>
+          <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
+            {!on ? 'Off. Changes here stay on this device until you turn it on.'
+              : cfg.syncError ? <span className="err">{cfg.syncError}</span>
+              : cfg.lastSyncAt ? <>This {deviceLabel()} synced <b>{timeAgo(cfg.lastSyncAt)}</b>.</>
+              : 'Not synced yet.'}
+          </div>
+        </div>
+        <Toggle label="Sync with other devices" on={on} onChange={toggle} />
+      </div>
+      {on && <button className="btn small block" style={{ marginTop: 10 }} onClick={run} disabled={busy || !syncEnabled(cfg)}>{busy ? 'Syncing…' : 'Sync now'}</button>}
+      {on && <p className="hint" style={{ margin: '10px 2px 0' }}>Connect the app on your phone and computer to this same repository (each can have its own token): changes made on either appear on the other within about a minute. If both change the same thing, the device you're using wins.</p>}
     </div>
   );
 }

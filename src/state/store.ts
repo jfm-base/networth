@@ -297,7 +297,10 @@ export const useStore = create<Store>()(
 
       resetAll() {
         const { baseCurrency, locale } = getState().settings;
-        setState({ ...emptyData(), settings: { ...deviceSettings(getState().settings), baseCurrency, locale } });
+        const dev = deviceSettings(getState().settings);
+        // Turn sync off, or the next sync would download everything again.
+        if (dev.githubBackup) dev.githubBackup = { ...dev.githubBackup, sync: false };
+        setState({ ...emptyData(), settings: { ...dev, baseCurrency, locale } });
       },
     }),
     {

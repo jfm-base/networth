@@ -122,3 +122,40 @@ export function tokenExpiry(expiresAt: string | undefined, now = Date.now()): To
   const days = Math.ceil((Date.parse(`${expiresAt}T00:00:00Z`) - now) / 86400000);
   return { state: days <= 0 ? 'expired' : days <= TOKEN_WARN_DAYS ? 'soon' : 'ok', days, date: expiresAt };
 }
+
+/** UTF-8 safe base64 decode. */
+export function fromBase64(b64: string): string {
+  const bin = atob(b64.replace(/\s/g, ''));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+export interface VersionedFile { text: string; sha: string }
+
+/** A file with its version (sha), or null if it doesn't exist. */
+export async function readVersioned(conn: Conn, path: string): Promise<VersionedFile | null> {
+  const url = `${repoPath(conn)}/contents/${path}`;
+  const r = await gh(conn, url);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new GitHubError(explain(r.status, 'read files'), r.status);
+  const j = await r.json();
+  // Files over 1 MB come without content in this response.
+  if (j.encoding === 'base64' && j.content) return { text: fromBase64(j.content), sha: j.sha };
+  const raw = await gh(conn, url, {}, true);
+  if (!raw.ok) throw new GitHubError(explain(raw.status, 'read files'), raw.status);
+  return { text: await raw.text(), sha: j.sha };
+}
+
+export class VersionConflict extends GitHubError {}
+
+/**
+ * Write a file only if it is still at version `sha` (undefined: only if it doesn't exist yet).
+ * Throws VersionConflict when another device wrote first. Returns the new version.
+ */
+export async function writeVersioned(conn: Conn, path: string, content: string, message: string, sha: string | undefined): Promise<string> {
+  const r = await gh(conn, `${repoPath(conn)}/contents/${path}`, { method: 'PUT', body: JSON.stringify({ message, content: toBase64(content), sha }) });
+  if (r.status === 409 || r.status === 422) throw new VersionConflict('Another device saved at the same time.', r.status);
+  if (!r.ok) throw new GitHubError(explain(r.status, 'write files'), r.status);
+  return (await r.json()).content.sha;
+}

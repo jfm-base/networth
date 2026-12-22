@@ -119,6 +119,10 @@ export interface GitHubBackupConfig {
   /** Hash of the last uploaded data, to skip uploads when nothing changed. */
   lastHash?: string;
   lastError?: string;
+  /** Sync with other devices through sync/data.json (default on). */
+  sync?: boolean;
+  lastSyncAt?: string;
+  syncError?: string;
 }
 
 /** Web Push for update reminders, sent by a GitHub Actions job. Device-local: never exported. */
