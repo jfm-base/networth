@@ -8,7 +8,7 @@ import { ASSET_CLASSES, ASSET_CLASS_LABEL, type AssetClass } from '../core/types
 import { useFx } from '../state/fx';
 import { useData } from '../state/store';
 import { AllocationHistory, AreaChart, Donut } from './charts';
-import { AllocBar, Avatar, ChangeLine, Money, RangePicker, badge } from './common';
+import { AllocBar, Avatar, ChangeLine, Money, RangePicker, badge, CardHead } from './common';
 import { TargetCard } from './TargetCard';
 import { CashGoalCard } from './CashGoalCard';
 import { cashPosition } from '../core/cashGoal';
@@ -73,9 +73,9 @@ export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshin
       )}
 
       <div className="card">
-        <div className="card-head"><h2>Asset allocation</h2></div>
+        <CardHead id="inv-allocation"><h2>Asset allocation</h2></CardHead>
         <Donut dollars={alloc} selected={selected} onSelect={setSelected} />
-        {ASSET_CLASSES.map((c) => (
+        {[...ASSET_CLASSES].sort((x, y) => alloc[y] - alloc[x]).map((c) => (
           <button key={c} className={`legend-row ${selected && selected !== c ? 'dim' : ''}`} onClick={() => setSelected(selected === c ? null : c)}>
             <span className="swatch" style={{ background: `var(--c-${c})` }} />
             <span className="name">{ASSET_CLASS_LABEL[c]}</span>
@@ -90,7 +90,7 @@ export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshin
       <CashGoalCard pos={cash} />
 
       <div className="card">
-        <div className="card-head"><h2>Allocation over time</h2><span className="muted" style={{ fontSize: 13 }}>{range}</span></div>
+        <CardHead id="inv-alloc-history"><h2>Allocation over time</h2><span className="muted" style={{ fontSize: 13 }}>{range}</span></CardHead>
         <AllocationHistory points={allocHist} />
         <div className="stack-legend">
           {ASSET_CLASSES.map((c) => <span key={c}><i className="swatch" style={{ background: `var(--c-${c})` }} />{ASSET_CLASS_LABEL[c]}</span>)}
@@ -98,8 +98,8 @@ export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshin
       </div>
 
       <div className="card">
-        <div className="card-head"><h2>By account</h2></div>
-        {inv.map((a) => {
+        <CardHead id="inv-accounts"><h2>By account</h2></CardHead>
+        {[...inv].sort((x, y) => accountValueBase(data, y, fx) - accountValueBase(data, x, fx)).map((a) => {
           const v = accountValueBase(data, a, fx);
           const ccy = accountCcy(a);
           return (
@@ -120,7 +120,7 @@ export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshin
 
       {top.length > 0 && (
         <div className="card">
-          <div className="card-head"><h2>Holdings</h2><span className="muted" style={{ fontSize: 13 }}>combined across accounts</span></div>
+          <CardHead id="inv-holdings"><h2>Holdings</h2><span className="muted" style={{ fontSize: 13 }}>combined across accounts</span></CardHead>
           {holdingsShown.map((h) => (
             <div key={h.key} className="row">
               <div className="avatar sym">{badge(h.symbol, h.name)}</div>

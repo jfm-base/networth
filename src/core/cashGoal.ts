@@ -58,6 +58,7 @@ export const cashPosition = (data: AppData, fx: Fx = identityFx(), goal: CashGoa
       if (v > 0.005) sources.push({ account: a, kind: 'brokerage', value: v, included: !out.has(a.id) });
     }
   }
+  sources.sort((x, y) => y.value - x.value);
   const sum = (k?: CashSource['kind']) => sources.filter((s) => s.included && (!k || s.kind === k)).reduce((t, s) => t + s.value, 0);
   const total = sum();
   const target = goalTarget(goal, fx);

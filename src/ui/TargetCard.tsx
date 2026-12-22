@@ -4,7 +4,7 @@ import { allocationOf, allocationTotal, rebalance, type AllocationDollars } from
 import { money, parseNum } from '../core/format';
 import { ASSET_CLASS_LABEL, type Allocation } from '../core/types';
 import { useStore } from '../state/store';
-import { AllocationEditor, Seg, Sheet, toast } from './common';
+import { AllocationEditor, Seg, Sheet, toast, CardHead } from './common';
 
 /** 95 → "95", 94.74 → "94.7". */
 const tp = (n: number) => (Math.abs(n - Math.round(n)) < 0.05 ? n.toFixed(0) : n.toFixed(1));
@@ -25,7 +25,7 @@ export function TargetCard({ dollars: all, excessCash = 0 }: { dollars: Allocati
   if (!target) {
     return (
       <div className="card card-pad">
-        <div className="card-head" style={{ padding: 0, marginBottom: 6 }}><h2>Target allocation</h2></div>
+        <CardHead id="target" style={{ padding: 0, marginBottom: 6 }}><h2>Target allocation</h2></CardHead>
         <p className="hint" style={{ margin: '0 0 12px' }}>Set the mix you're aiming for across equities, fixed income and alternatives, e.g. 80/20, to see how far you've drifted and what to buy or sell. Cash has its own goal below.</p>
         <button className="btn block" onClick={() => setEditing(true)}>Set a target</button>
         {editing && <TargetEditor onClose={() => setEditing(false)} />}
@@ -34,17 +34,18 @@ export function TargetCard({ dollars: all, excessCash = 0 }: { dollars: Allocati
   }
 
   const newMoney = mode === 'new' ? Math.max(0, parseNum(amount) || 0) : 0;
-  const rows = rebalance(dollars, target, newMoney).filter((r) => r.targetPct > 0 || r.current > 0);
+  const rows = rebalance(dollars, target, newMoney).filter((r) => r.targetPct > 0 || r.current > 0)
+    .sort((x, y) => y.current - x.current || y.targetPct - x.targetPct);
   const worst = rows.reduce((w, r) => (Math.abs(r.drift) > Math.abs(w.drift) ? r : w), rows[0]);
   const off = rows.filter((r) => Math.abs(r.drift) > band);
   const trades = rows.filter((r) => Math.abs(r.trade) >= 1).sort((a, b) => b.trade - a.trade);
 
   return (
     <div className="card">
-      <div className="card-head">
+      <CardHead id="target">
         <h2>Target allocation</h2>
         <button className="link" style={{ fontSize: 14 }} onClick={() => setEditing(true)}>Edit</button>
-      </div>
+      </CardHead>
       <div className={`drift-status ${off.length ? 'warn' : 'ok'}`}>
         {off.length
           ? <>{ASSET_CLASS_LABEL[worst.cls]} is <b>{Math.abs(worst.drift).toFixed(1)} points {worst.drift > 0 ? 'over' : 'under'}</b> target{off.length > 1 ? `, and ${off.length - 1} more outside the ±${band}-point band` : ` (band ±${band})`}.</>

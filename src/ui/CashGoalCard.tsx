@@ -3,7 +3,7 @@ import { cashPosition, type CashGoal, type CashPosition } from '../core/cashGoal
 import { money, parseNum } from '../core/format';
 import { useFx } from '../state/fx';
 import { useData, useStore } from '../state/store';
-import { Avatar, Money, Seg, Sheet, Toggle, toast } from './common';
+import { Avatar, Money, Seg, Sheet, Toggle, toast, CardHead } from './common';
 import { MoneyInput } from './forms';
 
 const MONTH_CHOICES = ['3', '6', '9', '12'];
@@ -17,7 +17,7 @@ export function CashGoalCard({ pos }: { pos: CashPosition }) {
   if (!goal) {
     return (
       <div className="card card-pad">
-        <div className="card-head" style={{ padding: 0, marginBottom: 6 }}><h2>Cash goal</h2></div>
+        <CardHead id="cash-goal" style={{ padding: 0, marginBottom: 6 }}><h2>Cash goal</h2></CardHead>
         <p className="hint" style={{ margin: '0 0 12px' }}>
           You hold <b className="amt-p">{money(pos.total)}</b> in cash: {money(pos.bank)} in bank accounts and {money(pos.brokerage)} inside investment accounts.
           Set a goal, such as an emergency fund of 6 months of expenses, to track it here and see what's left over to invest.
@@ -35,10 +35,10 @@ export function CashGoalCard({ pos }: { pos: CashPosition }) {
 
   return (
     <div className="card">
-      <div className="card-head">
+      <CardHead id="cash-goal">
         <h2>Cash goal</h2>
         <button className="link" style={{ fontSize: 14 }} onClick={() => setEditing(true)}>Edit</button>
-      </div>
+      </CardHead>
       <div className="card-pad" style={{ paddingTop: 0 }}>
         <div className="cash-figures">
           <span className="num amt-p cash-have">{money(pos.total)}</span>

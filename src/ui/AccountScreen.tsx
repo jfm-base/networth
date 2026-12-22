@@ -7,7 +7,7 @@ import { money, pct, shares as fmtShares } from '../core/format';
 import { ASSET_CLASSES, ASSET_CLASS_LABEL, isLiability, type Holding, type ISODate } from '../core/types';
 import { useData } from '../state/store';
 import { AreaChart } from './charts';
-import { AllocBar, ChangeLine, Money, RangePicker, badge } from './common';
+import { AllocBar, ChangeLine, Money, RangePicker, badge, CardHead } from './common';
 import { AccountForm, BalanceForm, HoldingForm } from './forms';
 import { FlowsCard, GrowthCard } from './Contributions';
 import { contributedSeries, growthSummary } from '../core/returns';
@@ -72,9 +72,9 @@ export function AccountScreen({ id, range, setRange }: { id: string; range: Rang
 
       {alloc && allocTotal > 0 && (
         <div className="card">
-          <div className="card-head"><h2>Allocation</h2></div>
+          <CardHead id="account-allocation"><h2>Allocation</h2></CardHead>
           <div style={{ padding: '0 18px 14px' }}><AllocBar dollars={alloc} /></div>
-          {ASSET_CLASSES.filter((c) => alloc[c] > 0).map((c) => (
+          {ASSET_CLASSES.filter((c) => alloc[c] > 0).sort((x, y) => alloc[y] - alloc[x]).map((c) => (
             <div key={c} className="legend-row">
               <span className="swatch" style={{ background: `var(--c-${c})` }} />
               <span className="name">{ASSET_CLASS_LABEL[c]}</span>
@@ -87,10 +87,10 @@ export function AccountScreen({ id, range, setRange }: { id: string; range: Rang
 
       {isHoldings && (
         <div className="card">
-          <div className="card-head">
+          <CardHead id="account-holdings">
             <h2>Holdings</h2>
             <span className="muted" style={{ fontSize: 13 }}>{holdings.length} position{holdings.length === 1 ? '' : 's'}</span>
-          </div>
+          </CardHead>
           {holdings.length === 0 && <div className="row muted" style={{ fontSize: 14 }}>No holdings yet. Add each fund or stock with its share count.</div>}
           {holdings.map((h) => {
             const v = holdingValue(h);
@@ -121,10 +121,10 @@ export function AccountScreen({ id, range, setRange }: { id: string; range: Rang
       )}
 
       <div className="card">
-        <div className="card-head">
+        <CardHead id="account-history">
           <h2>History</h2>
           <button className="link" style={{ fontSize: 14 }} onClick={() => setSheet({ kind: 'balance' })}>{isHoldings ? 'Add past value' : 'Add entry'}</button>
-        </div>
+        </CardHead>
         {history.length === 0 && <div className="row muted" style={{ fontSize: 14 }}>No history yet.</div>}
         {(showAllHistory ? history : history.slice(0, 12)).map((s, i) => {
           const prev = history[i + 1];

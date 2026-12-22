@@ -5,7 +5,7 @@ import { inputNum, money, parseNum, pct } from '../core/format';
 import { flowsOf, type GrowthSummary } from '../core/returns';
 import type { Account, Flow } from '../core/types';
 import { useData, useStore } from '../state/store';
-import { Seg, Sheet, toast, toastUndo } from './common';
+import { Seg, Sheet, toast, toastUndo, CardHead } from './common';
 import { MoneyInput } from './forms';
 
 const RANGE_WORD: Record<Range, string> = { '1M': 'this month', '3M': 'in 3 months', '6M': 'in 6 months', YTD: 'this year', '1Y': 'in the last year', ALL: 'since the start' };
@@ -22,7 +22,7 @@ export function GrowthCard({ g, range, ccy, title = 'Contributions vs. growth' }
   const maxAbs = Math.max(1, ...parts.map((p) => Math.abs(p.v)));
   return (
     <div className="card">
-      <div className="card-head"><h2>{title}</h2><span className="muted" style={{ fontSize: 13 }}>{range}</span></div>
+      <CardHead id="growth"><h2>{title}</h2><span className="muted" style={{ fontSize: 13 }}>{range}</span></CardHead>
       <div className="card-pad" style={{ paddingTop: 0 }}>
         <p className="growth-lede">
           You put in <b className="num amt-p">{signedMoney(g.contributions, ccy)}</b> and markets {g.growth >= 0 ? 'added' : 'took away'}{' '}
@@ -64,10 +64,10 @@ export function FlowsCard({ account }: { account: Account }) {
   const total = flows.reduce((s, f) => s + f.amount, 0);
   return (
     <div className="card">
-      <div className="card-head">
+      <CardHead id="contributions">
         <h2>Contributions</h2>
         <button className="link" style={{ fontSize: 14 }} onClick={() => setEditing('new')}>Add</button>
-      </div>
+      </CardHead>
       {!flows.length && <p className="hint" style={{ margin: '0 16px 14px' }}>Record money you add or withdraw, so growth isn't mixed up with deposits. The update screen asks each time; you can also add past ones here.</p>}
       {shown.map((f) => (
         <button key={f.id} className="row" onClick={() => setEditing(f)}>

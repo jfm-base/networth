@@ -423,3 +423,12 @@ a.row { color: inherit; text-decoration: none; }
 .pick-list { background: var(--card-2); border-radius: 14px; overflow: hidden; }
 .pick-row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
 .pick-row + .pick-row { border-top: 1px solid var(--hair); }
+
+/* Collapsible panes */
+.card-head.collapsible { cursor: pointer; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+.card-head.collapsible > :first-child { flex: 1; min-width: 0; }
+.card-head .chev { flex: none; width: 18px; height: 18px; color: var(--muted); align-self: center; transition: transform .2s; display: grid; place-items: center; }
+.card-head .chev svg { width: 16px; height: 16px; }
+.card-head.collapsed .chev { transform: rotate(-90deg); }
+.card-head.collapsed ~ :not(.scrim):not(.sheet) { display: none !important; }
+.card > .card-head.collapsed { padding-bottom: 16px; }

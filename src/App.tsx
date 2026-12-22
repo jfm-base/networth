@@ -7,7 +7,7 @@ import { useFxStore } from './state/fx';
 import type { Range } from './core/dates';
 import type { Category } from './core/types';
 import { backupToGitHub } from './state/backup';
-import { setSyncUI, syncNow } from './state/sync';
+import { noteLocalChanges, setSyncUI, syncEnabled, syncNow } from './state/sync';
 import { syncReminders } from './state/reminders';
 import { useStore } from './state/store';
 import { AccountScreen } from './ui/AccountScreen';
@@ -118,27 +118,37 @@ export default function App() {
     if (!hydrated) return;
     setSyncUI({ askPassphrase, askChoice: askSyncChoice });
     let warned = false;
-    const fail = (e: unknown) => { if (!warned) { warned = true; toast(`GitHub sync failed: ${(e as Error).message}`); } };
+    const fail = (e: unknown) => {
+      if (navigator.onLine === false) return; // offline: nothing is lost, it syncs on reconnect
+      if (!warned) { warned = true; toast(`GitHub sync failed: ${(e as Error).message}`); }
+    };
     const sync = async () => {
       const out = await syncNow();
       if (out === 'pulled' || out === 'merged') toast('Updated with changes from your other device');
       return out;
     };
-    const run = () => sync().then(() => backupToGitHub()).then(() => { warned = false; }, fail);
+    const run = () => sync().then((out) => (out === 'offline' ? undefined : backupToGitHub())).then(() => { warned = false; }, fail);
     run();
     const poll = window.setInterval(() => { if (document.visibilityState === 'visible') sync().catch(fail); }, 60000);
     const onShow = () => { if (document.visibilityState === 'visible') sync().catch(fail); };
     document.addEventListener('visibilitychange', onShow);
+    window.addEventListener('online', run);
     let timer: number | undefined;
+    let noteTimer: number | undefined;
     const unsub = useStore.subscribe((s, prev) => {
       if (s.accounts !== prev.accounts || s.holdings !== prev.holdings || s.snapshots !== prev.snapshots || s.flows !== prev.flows) {
         clearTimeout(timer);
         timer = window.setTimeout(run, 20000);
       }
+      // Note edit times right away (also offline), so newer edits win when devices are merged.
+      if (syncEnabled(s.settings.githubBackup) && (s.accounts !== prev.accounts || s.holdings !== prev.holdings || s.snapshots !== prev.snapshots || s.flows !== prev.flows || s.settings !== prev.settings)) {
+        clearTimeout(noteTimer);
+        noteTimer = window.setTimeout(() => { noteLocalChanges(); }, 1500);
+      }
     });
     const onHide = () => { if (document.visibilityState === 'hidden') { clearTimeout(timer); run(); } };
     document.addEventListener('visibilitychange', onHide);
-    return () => { unsub(); clearTimeout(timer); clearInterval(poll); document.removeEventListener('visibilitychange', onHide); document.removeEventListener('visibilitychange', onShow); };
+    return () => { unsub(); clearTimeout(timer); clearTimeout(noteTimer); window.removeEventListener('online', run); clearInterval(poll); document.removeEventListener('visibilitychange', onHide); document.removeEventListener('visibilitychange', onShow); };
   }, [hydrated]);
 
   // Push reminders: keep reminders/config.json in the backup repo in step with the schedule.

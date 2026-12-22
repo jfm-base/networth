@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, useSyncExternalStore, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { allocationTotal, type AllocationDollars, type Change } from '../core/calc';
 import { RANGES, RANGE_LABEL, type Range } from '../core/dates';
 import { money, pct } from '../core/format';
@@ -194,6 +194,36 @@ export async function shareOrDownload(filename: string, text: BlobPart, type: st
 }
 
 /* ---------------- Passphrase prompt ---------------- */
+
+/* ---------- Collapsible panes (remembered on this device) ---------- */
+
+const COLLAPSE_KEY = 'nw-collapsed';
+let collapsed: Set<string> = (() => { try { return new Set(JSON.parse(localStorage.getItem(COLLAPSE_KEY) ?? '[]')); } catch { return new Set(); } })();
+const listeners = new Set<() => void>();
+const toggleCollapsed = (id: string) => {
+  collapsed = new Set(collapsed);
+  if (collapsed.has(id)) collapsed.delete(id); else collapsed.add(id);
+  try { localStorage.setItem(COLLAPSE_KEY, JSON.stringify([...collapsed])); } catch { /* private mode */ }
+  listeners.forEach((l) => l());
+};
+const subscribeCollapsed = (l: () => void) => { listeners.add(l); return () => listeners.delete(l); };
+
+/** A pane's header. Tapping it (outside its buttons) folds the pane away. */
+export function CardHead({ id, style, children }: { id: string; style?: CSSProperties; children: ReactNode }) {
+  const set = useSyncExternalStore(subscribeCollapsed, () => collapsed);
+  const shut = set.has(id);
+  const onClick = (e: MouseEvent) => {
+    if ((e.target as HTMLElement).closest('button:not(.card-head), a, input, select, label')) return;
+    toggleCollapsed(id);
+  };
+  return (
+    <div className={`card-head collapsible ${shut ? 'collapsed' : ''}`} style={style} onClick={onClick}
+      role="button" tabIndex={0} aria-expanded={!shut} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleCollapsed(id); } }}>
+      {children}
+      <span className="chev" aria-hidden><Icon.chevron /></span>
+    </div>
+  );
+}
 
 let openPrompt: ((wrong: boolean, done: (v: string | null) => void) => void) | null = null;
 

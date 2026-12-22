@@ -7,7 +7,7 @@ import type { Account, AppData, Flow, Holding, Settings, Snapshot } from './type
  * Sync between devices through one file in the backup repository. Each device
  * keeps a copy of what it last synced (the "base") and merges three ways:
  * whatever only one side changed since the base wins; when both changed the
- * same record, this device's version wins; a deletion loses to an edit.
+ * same field, the more recent edit wins; a deletion loses to an edit.
  */
 
 /** Settings that stay on each device: secrets plus per-device preferences and bookkeeping. */
@@ -49,28 +49,103 @@ export const sharedHash = (s: SharedData) => contentHash(stableStringify(s));
 
 export const hasRealShared = (s: SharedData) => s.accounts.length > 0;
 
+/* ---------------- Edit times ---------------- */
+
+/** When each record was last changed on the device that changed it (ISO time), keyed like recordKeys. */
+export type Stamps = Record<string, string>;
+
+/** One key per record: a:account, h:holding, s:account|date, f:flow, k:setting. */
+export const recordHashes = (s: SharedData): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const a of s.accounts) out[`a:${a.id}`] = contentHash(stableStringify(a));
+  for (const h of s.holdings) out[`h:${h.id}`] = contentHash(stableStringify(h));
+  for (const x of Object.values(s.snapshots).flat()) out[`s:${x.accountId}|${x.date}`] = contentHash(stableStringify(x));
+  for (const f of Object.values(s.flows).flat()) out[`f:${f.id}`] = contentHash(stableStringify(f));
+  for (const [k, v] of Object.entries(s.settings)) if (v !== undefined) out[`k:${k}`] = contentHash(stableStringify(v));
+  return out;
+};
+
+export interface ChangeLog { hashes: Record<string, string>; stamps: Stamps }
+
+/** Stamp every record that is new or different since the last look. */
+export const noteChanges = (prev: ChangeLog | null, s: SharedData, now = new Date().toISOString()): ChangeLog => {
+  const hashes = recordHashes(s);
+  const stamps: Stamps = {};
+  for (const [k, h] of Object.entries(hashes)) {
+    const old = prev?.stamps[k];
+    stamps[k] = prev && prev.hashes[k] === h ? old ?? '' : prev ? now : old ?? '';
+    if (!stamps[k]) delete stamps[k];
+  }
+  return { hashes, stamps };
+};
+
 /* ---------------- Three-way merge ---------------- */
 
 const same = (a: unknown, b: unknown) => (a === undefined || b === undefined ? a === b : stableStringify(a) === stableStringify(b));
 
-/** Merge one value: one side's change wins; both changed → local, except an edit beats a deletion. */
-const pick = <T>(b: T | undefined, l: T | undefined, r: T | undefined): T | undefined => {
+/**
+ * Merge one value. A change on one side wins. When both changed it differently, the more
+ * recent edit wins (this device on a tie), and an edit beats a deletion.
+ */
+const pick = <T>(b: T | undefined, l: T | undefined, r: T | undefined, localNewer: boolean): T | undefined => {
   if (same(l, r)) return l;
   if (same(l, b)) return r;
   if (same(r, b)) return l;
   if (l === undefined) return r;
-  return l;
+  if (r === undefined) return l;
+  return localNewer ? l : r;
 };
 
-const mergeMaps = <T>(b: Map<string, T>, l: Map<string, T>, r: Map<string, T>, order: string[]): Map<string, T> => {
-  const out = new Map<string, T>();
-  const keys = [...new Set([...order, ...l.keys(), ...r.keys(), ...b.keys()])];
-  for (const k of keys) {
-    const v = pick(b.get(k), l.get(k), r.get(k));
-    if (v !== undefined) out.set(k, v);
+/** Records whose fields can be merged one by one (e.g. new shares here, new price there). */
+const pickFields = <T extends object>(b: T | undefined, l: T | undefined, r: T | undefined, localNewer: boolean): T | undefined => {
+  if (!b || !l || !r || same(l, b) || same(r, b)) return pick(b, l, r, localNewer);
+  const out: Record<string, unknown> = {};
+  const [bo, lo, ro] = [b, l, r] as Record<string, unknown>[];
+  for (const k of new Set([...Object.keys(lo), ...Object.keys(ro)])) {
+    const v = pick(bo[k], lo[k], ro[k], localNewer);
+    if (v !== undefined) out[k] = v;
   }
-  return out;
+  return out as T;
 };
+
+export interface MergeResult { data: SharedData; stamps: Stamps; conflicts: number }
+
+export function merge3(base: SharedData | null, local: SharedData, remote: SharedData, ls: Stamps = {}, rs: Stamps = {}): MergeResult {
+  const b = base ?? { accounts: [], holdings: [], snapshots: {}, flows: {}, settings: {} };
+  let conflicts = 0;
+  const stamps: Stamps = {};
+  const newer = (key: string) => (ls[key] ?? '') >= (rs[key] ?? '');
+
+  const mergeMaps = <T>(prefix: string, bm: Map<string, T>, lm: Map<string, T>, rm: Map<string, T>, order: string[], fields: boolean): Map<string, T> => {
+    const out = new Map<string, T>();
+    for (const k of new Set([...order, ...lm.keys(), ...rm.keys(), ...bm.keys()])) {
+      const key = prefix + k;
+      const bv = bm.get(k), lv = lm.get(k), rv = rm.get(k);
+      if (!same(lv, rv) && !same(lv, bv) && !same(rv, bv)) conflicts++;
+      const v = fields ? pickFields(bv as object | undefined, lv as object | undefined, rv as object | undefined, newer(key)) as T | undefined : pick(bv, lv, rv, newer(key));
+      if (v === undefined) continue;
+      out.set(k, v);
+      const st = [ls[key], rs[key]].filter(Boolean).sort().pop();
+      if (st) stamps[key] = st;
+    }
+    return out;
+  };
+
+  const accounts = [...mergeMaps('a:', byId(b.accounts), byId(local.accounts), byId(remote.accounts), local.accounts.map((a) => a.id), true).values()];
+  const alive = new Set(accounts.map((a) => a.id));
+  const holdings = [...mergeMaps('h:', byId(b.holdings), byId(local.holdings), byId(remote.holdings), local.holdings.map((h) => h.id), true).values()]
+    .filter((h) => alive.has(h.accountId));
+  const snapshots = group([...mergeMaps('s:', snapMap(b.snapshots), snapMap(local.snapshots), snapMap(remote.snapshots), [], false).values()].filter((s) => alive.has(s.accountId)));
+  const flows = group([...mergeMaps('f:', flowMap(b.flows), flowMap(local.flows), flowMap(remote.flows), [], false).values()].filter((f) => alive.has(f.accountId)));
+  const toMap = (o: object) => new Map(Object.entries(o).filter(([, v]) => v !== undefined));
+  const settings = Object.fromEntries(mergeMaps('k:', toMap(b.settings), toMap(local.settings), toMap(remote.settings), [], false));
+
+  for (const k of Object.keys(stamps)) {
+    const [p, id] = [k.slice(0, 2), k.slice(2)];
+    if ((p === 'h:' && !holdings.some((h) => h.id === id)) || (p === 's:' && !alive.has(id.split('|')[0])) || (p === 'f:' && !Object.values(flows).flat().some((f) => f.id === id))) delete stamps[k];
+  }
+  return { data: { accounts, holdings, snapshots, flows, settings }, stamps, conflicts };
+}
 
 const byId = <T extends { id: string }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
 const snapMap = (s: Record<string, Snapshot[]>) => new Map(Object.values(s).flat().map((x) => [`${x.accountId}|${x.date}`, x]));
@@ -81,43 +156,6 @@ const group = <T extends { accountId: string; date: string }>(items: T[]): Recor
   for (const k of Object.keys(out)) out[k].sort((a, b) => a.date.localeCompare(b.date));
   return out;
 };
-
-export interface MergeResult { data: SharedData; conflicts: number }
-
-export function merge3(base: SharedData | null, local: SharedData, remote: SharedData): MergeResult {
-  const b = base ?? { accounts: [], holdings: [], snapshots: {}, flows: {}, settings: {} };
-  let conflicts = 0;
-  const count = <T>(bm: Map<string, T>, lm: Map<string, T>, rm: Map<string, T>) => {
-    for (const k of new Set([...lm.keys(), ...rm.keys()])) {
-      const bv = bm.get(k), lv = lm.get(k), rv = rm.get(k);
-      if (!same(lv, rv) && !same(lv, bv) && !same(rv, bv)) conflicts++;
-    }
-  };
-
-  const [bA, lA, rA] = [byId(b.accounts), byId(local.accounts), byId(remote.accounts)];
-  count(bA, lA, rA);
-  const accounts = [...mergeMaps(bA, lA, rA, local.accounts.map((a) => a.id)).values()];
-  const alive = new Set(accounts.map((a) => a.id));
-
-  const [bH, lH, rH] = [byId(b.holdings), byId(local.holdings), byId(remote.holdings)];
-  count(bH, lH, rH);
-  const holdings = [...mergeMaps(bH, lH, rH, local.holdings.map((h) => h.id)).values()].filter((h) => alive.has(h.accountId));
-
-  const [bS, lS, rS] = [snapMap(b.snapshots), snapMap(local.snapshots), snapMap(remote.snapshots)];
-  const snapshots = group([...mergeMaps(bS, lS, rS, []).values()].filter((s) => alive.has(s.accountId)));
-
-  const [bF, lF, rF] = [flowMap(b.flows), flowMap(local.flows), flowMap(remote.flows)];
-  const flows = group([...mergeMaps(bF, lF, rF, []).values()].filter((f) => alive.has(f.accountId)));
-
-  const settings: Record<string, unknown> = {};
-  const bs = b.settings as Record<string, unknown>, ls = local.settings as Record<string, unknown>, rs = remote.settings as Record<string, unknown>;
-  for (const k of new Set([...Object.keys(ls), ...Object.keys(rs), ...Object.keys(bs)])) {
-    const v = pick(bs[k], ls[k], rs[k]);
-    if (v !== undefined) settings[k] = v;
-  }
-
-  return { data: { accounts, holdings, snapshots, flows, settings }, conflicts };
-}
 
 /** Put synced data into this device's data, keeping its local settings and any sample data. */
 export const applyShared = (local: AppData, s: SharedData): AppData => {

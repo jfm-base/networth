@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sampleData } from './sample';
-import { applyShared, merge3, sharedHash, sharedOf, stableStringify, type SharedData } from './sync';
+import { applyShared, merge3, noteChanges, sharedHash, sharedOf, stableStringify, type SharedData } from './sync';
 import type { Account, AppData } from './types';
 
 const acct = (id: string, p: Partial<Account> = {}): Account => ({
@@ -95,5 +95,35 @@ describe('sync merge', () => {
     const a = shared();
     const b = { ...a, settings: { ...a.settings }, flows: {}, holdings: [], snapshots: a.snapshots, accounts: a.accounts.map((x) => ({ ...x })) };
     expect(sharedHash(a)).toBe(sharedHash(JSON.parse(JSON.stringify(b))));
+  });
+
+  it('merges different fields of the same record', () => {
+    const base = shared();
+    const local = clone(base); local.accounts[0].balance = 111;
+    const remote = clone(base); remote.accounts[0].name = 'Renamed';
+    const { data, conflicts } = merge3(base, local, remote);
+    expect(data.accounts[0]).toMatchObject({ balance: 111, name: 'Renamed' });
+    expect(conflicts).toBe(1);
+  });
+
+  it('when both changed the same field, the more recent edit wins', () => {
+    const base = shared();
+    const local = clone(base); local.accounts[0].balance = 1;   // edited offline on a flight, earlier
+    const remote = clone(base); remote.accounts[0].balance = 2; // edited later on the computer
+    const older = { 'a:a': '2026-12-20T10:00:00Z' }, later = { 'a:a': '2026-12-21T10:00:00Z' };
+    expect(merge3(base, local, remote, older, later).data.accounts[0].balance).toBe(2);
+    expect(merge3(base, local, remote, later, older).data.accounts[0].balance).toBe(1);
+    const m = merge3(base, local, remote, older, later);
+    expect(m.stamps['a:a']).toBe(later['a:a']);
+  });
+
+  it('stamps only records that changed', () => {
+    const s0 = shared();
+    const log0 = noteChanges(null, s0, 'T0');
+    expect(log0.stamps).toEqual({});
+    const s1 = clone(s0); s1.accounts[1].balance = 5;
+    const log1 = noteChanges(log0, s1, 'T1');
+    expect(log1.stamps).toEqual({ 'a:b': 'T1' });
+    expect(noteChanges(log1, s1, 'T2').stamps).toEqual({ 'a:b': 'T1' });
   });
 });

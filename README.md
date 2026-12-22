@@ -115,9 +115,11 @@ minute while open and before every backup, and pushes its own changes.
 
 - Writes use GitHub's file version (sha), so two devices can never overwrite each other: the second one
   re-reads, merges and saves again.
-- Merging is per record (account, holding, history entry, contribution, setting): a change made on only
-  one device always survives; if both changed the same record, the device you're using wins, and an
-  edit beats a deletion.
+- Merging is per record, and per field for accounts and holdings (new shares on one device and a new
+  price on the other both survive). A change made on only one device always survives; if both changed
+  the same value, the more recent edit wins (each device records when it changed each record, also
+  while offline), and an edit beats a deletion.
+- Offline (e.g. on a flight) the app keeps working; changes wait on the device and merge on reconnect.
 - An empty app never wipes the others. "Erase all data" turns sync off on that device.
 - The first sync on a device that already has different data of its own asks whether to use GitHub's
   data, combine both, or keep this device's.
@@ -201,6 +203,10 @@ src/ui/      React screens, forms and SVG charts.
 - **Native Swift**: `src/core/types.ts` is the data model and `src/core/io.ts` defines the
   versioned backup format (`schemaVersion`, now 2: v1 files are read as all-USD), so a Swift app can import an exported backup with full history.
   The fixture in `src/core/calc.test.ts` has known answers a port should reproduce exactly.
+
+## Layout
+
+Tap a pane's header to collapse it (remembered per device). Lists are ordered largest amount first.
 
 ## Releases
 

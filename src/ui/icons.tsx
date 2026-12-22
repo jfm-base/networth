@@ -14,6 +14,7 @@ export const Icon = {
   eyeOff: () => (<svg viewBox="0 0 24 24" {...S}><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2M2 2l20 20" /></svg>),
   up: () => (<svg viewBox="0 0 24 24" {...S} strokeWidth={2.4}><path d="M7 17 17 7M8 7h9v9" /></svg>),
   down: () => (<svg viewBox="0 0 24 24" {...S} strokeWidth={2.4}><path d="M7 7l10 10M17 8v9H8" /></svg>),
+  chevron: () => (<svg viewBox="0 0 24 24" {...S} strokeWidth={2.2}><path d="M6 9l6 6 6-6" /></svg>),
   info: () => (<svg viewBox="0 0 24 24" {...S}><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>),
   share: () => (<svg viewBox="0 0 24 24" {...S}><path d="M12 3v13M7 8l5-5 5 5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg>),
 };

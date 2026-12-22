@@ -7,7 +7,7 @@ import {
 import { useFx } from '../state/fx';
 import { useData, useStore } from '../state/store';
 import { ProjectionChart, type ProjectionPoint } from './charts';
-import { AllocBar, Avatar, Seg, Toggle, toast } from './common';
+import { AllocBar, Avatar, Seg, Toggle, toast, CardHead } from './common';
 import { CurrencySelect } from './forms';
 
 const THIS_YEAR = new Date().getFullYear();
@@ -181,14 +181,14 @@ export function RetirementScreen() {
 
       <div className="section-title">Tax buckets</div>
       <div className="card">
-        <div className="card-head">
+        <CardHead id="ret-buckets">
           <div><h2>Where your money is</h2><div className="sub muted">After-tax value now: <span className="num amt-p">{money0(afterTax(start, plan), ccy)}</span></div></div>
           <div className="right"><div className="big num amt-p">{money0(totalNow, ccy)}</div></div>
-        </div>
+        </CardHead>
         <div className="bucket-bar">
           {BUCKETS.filter((b) => start[b] > 0).map((b) => <i key={b} className={`bk-${b}`} style={{ flex: start[b] }} />)}
         </div>
-        {BUCKETS.map((b) => {
+        {[...BUCKETS].sort((x, y) => start[y] - start[x]).map((b) => {
           const alloc = bucketAllocation(data, accts, fx, b, ccy);
           return (
             <div key={b} className="row">
@@ -213,7 +213,7 @@ export function RetirementScreen() {
       <div className="section-title">Accounts in the plan</div>
       <div className="card">
         {accts.length === 0 && <p className="hint" style={{ margin: 18 }}>Add investment accounts to include them in the plan.</p>}
-        {accts.map((p) => {
+        {[...accts].sort((x, y) => y.value - x.value).map((p) => {
           const set = (o: { include?: boolean; bucket?: TaxBucket }) =>
             update({ accounts: { ...plan.accounts, [p.account.id]: { include: p.include, bucket: p.bucket, ...o } } });
           return (

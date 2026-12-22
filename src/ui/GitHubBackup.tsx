@@ -4,7 +4,7 @@ import { checkRepo, listBackups, parseRepo, tokenExpiry, type RemoteBackup } fro
 import { backupToGitHub, hasRealData, restoreFromGitHub } from '../state/backup';
 import { useStore } from '../state/store';
 import { Sheet, Toggle, askChoice, askPassphrase, toast } from './common';
-import { deviceLabel, syncEnabled, syncNow, type SyncChoice, type SyncOutcome } from '../state/sync';
+import { OFFLINE_MSG, deviceLabel, syncEnabled, syncNow, type SyncChoice, type SyncOutcome } from '../state/sync';
 
 /** First sync on a device that already has its own, different data. */
 export const askSyncChoice = () => askChoice<SyncChoice>(
@@ -23,6 +23,7 @@ const SYNC_TOAST: Partial<Record<SyncOutcome, string>> = {
   pushed: 'Synced: your other devices will get these changes',
   'in-sync': 'Already in sync',
   waiting: 'Sync is waiting for your answer',
+  offline: OFFLINE_MSG,
 };
 
 export function GitHubBackupCard() {
@@ -168,6 +169,7 @@ function SyncSection() {
           <div style={{ fontWeight: 500 }}>Sync with other devices</div>
           <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>
             {!on ? 'Off. Changes here stay on this device until you turn it on.'
+              : cfg.syncError === OFFLINE_MSG ? <>{OFFLINE_MSG}{cfg.lastSyncAt && <> Last synced {timeAgo(cfg.lastSyncAt)}.</>}</>
               : cfg.syncError ? <span className="err">{cfg.syncError}</span>
               : cfg.lastSyncAt ? <>This {deviceLabel()} synced <b>{timeAgo(cfg.lastSyncAt)}</b>.</>
               : 'Not synced yet.'}
@@ -176,7 +178,7 @@ function SyncSection() {
         <Toggle label="Sync with other devices" on={on} onChange={toggle} />
       </div>
       {on && <button className="btn small block" style={{ marginTop: 10 }} onClick={run} disabled={busy || !syncEnabled(cfg)}>{busy ? 'Syncing…' : 'Sync now'}</button>}
-      {on && <p className="hint" style={{ margin: '10px 2px 0' }}>Connect the app on your phone and computer to this same repository (each can have its own token): changes made on either appear on the other within about a minute. If both change the same thing, the device you're using wins.</p>}
+      {on && <p className="hint" style={{ margin: '10px 2px 0' }}>Connect the app on your phone and computer to this same repository (each can have its own token): changes made on either appear on the other within about a minute. Works offline too: changes wait on the device and merge when it reconnects. If both devices changed the same value, the more recent edit wins.</p>}
     </div>
   );
 }

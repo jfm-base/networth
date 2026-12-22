@@ -7,7 +7,7 @@ import { ASSET_CLASSES, ASSET_CLASS_LABEL, CATEGORY_LABEL, isLiability } from '.
 import { useFx } from '../state/fx';
 import { useData } from '../state/store';
 import { AreaChart } from './charts';
-import { AllocBar, Avatar, shareOrDownload, toast } from './common';
+import { AllocBar, Avatar, shareOrDownload, toast, CardHead } from './common';
 import { Icon } from './icons';
 import { reviewImage } from './reviewImage';
 
@@ -63,7 +63,7 @@ export function ReviewScreen({ year: asked }: { year?: number }) {
       <div style={{ height: 12 }} />
 
       <div className="card">
-        <div className="card-head"><h2>The year at a glance</h2><span className="muted" style={{ fontSize: 13 }}>{formatDate(r.start, false)} – {formatDate(r.end, false)}</span></div>
+        <CardHead id="rev-glance"><h2>The year at a glance</h2><span className="muted" style={{ fontSize: 13 }}>{formatDate(r.start, false)} – {formatDate(r.end, false)}</span></CardHead>
         <div className="card-pad" style={{ paddingTop: 0 }}>
           <div className="growth-rows">
             <div className="growth-row"><span>Net worth {r.startedLate ? 'at the start' : 'on Jan 1'}</span><span /><span className="num amt-p">{money(nw.start)}</span></div>
@@ -76,7 +76,7 @@ export function ReviewScreen({ year: asked }: { year?: number }) {
 
       {r.invest && (
         <div className="card">
-          <div className="card-head"><h2>Investments</h2></div>
+          <CardHead id="rev-investments"><h2>Investments</h2></CardHead>
           <div className="card-pad" style={{ paddingTop: 0 }}>
             <p className="growth-lede">
               You put in <b className="num amt-p">{signedMoney(r.invest.contributions)}</b>
@@ -97,7 +97,7 @@ export function ReviewScreen({ year: asked }: { year?: number }) {
       )}
 
       <div className="card">
-        <div className="card-head"><h2>Highlights</h2></div>
+        <CardHead id="rev-highlights"><h2>Highlights</h2></CardHead>
         <div className="highlights">
           <Highlight icon="up" title="High point" value={money(r.high.value)} sub={formatDate(r.high.date)} />
           {r.best && <Highlight icon="star" title="Biggest gain" value={signedMoney(r.best.change)} sub={r.best.account.name} good />}
@@ -109,7 +109,7 @@ export function ReviewScreen({ year: asked }: { year?: number }) {
 
       {aE > 0 && (
         <div className="card">
-          <div className="card-head"><h2>Allocation</h2><span className="muted" style={{ fontSize: 13 }}>investments</span></div>
+          <CardHead id="rev-allocation"><h2>Allocation</h2><span className="muted" style={{ fontSize: 13 }}>investments</span></CardHead>
           <div className="card-pad" style={{ paddingTop: 0 }}>
             <div className="alloc-compare"><span>{r.startedLate ? 'Start' : 'Jan 1'}</span><AllocBar dollars={r.allocation.start} /></div>
             <div className="alloc-compare"><span>{r.isCurrent ? 'Today' : 'Dec 31'}</span><AllocBar dollars={r.allocation.end} /></div>
@@ -133,7 +133,7 @@ export function ReviewScreen({ year: asked }: { year?: number }) {
       )}
 
       <div className="card">
-        <div className="card-head"><h2>By account</h2><span className="muted" style={{ fontSize: 13 }}>change this year</span></div>
+        <CardHead id="rev-accounts"><h2>By account</h2><span className="muted" style={{ fontSize: 13 }}>change this year</span></CardHead>
         {rows.map((x) => {
           const liab = isLiability(x.account.category);
           return (

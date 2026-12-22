@@ -9,7 +9,7 @@ import { useFx } from '../state/fx';
 import { useData, useStore } from '../state/store';
 import type { Fx } from '../core/fx';
 import { AreaChart } from './charts';
-import { Avatar, ChangeLine, Money, RangePicker } from './common';
+import { Avatar, ChangeLine, Money, RangePicker, CardHead } from './common';
 import { Icon } from './icons';
 import { DEFAULT_STALE_DAYS, daysSince, lastReviewed } from '../core/stale';
 import { reviewYears } from '../core/review';
@@ -112,7 +112,7 @@ function Group({ data, fx, category, accounts, range, totals: t }: {
   const good = liab ? !up : up;
   return (
     <div className="card">
-      <div className="card-head">
+      <CardHead id={`nw-${category}`}>
         <div>
           <h2>{CATEGORY_LABEL[category]}</h2>
           <div className="sub">
@@ -127,8 +127,8 @@ function Group({ data, fx, category, accounts, range, totals: t }: {
           <div className="big"><Money v={total} /></div>
           <div className="share">{pct(share, 0)} of {liab ? 'liabilities' : 'assets'}</div>
         </div>
-      </div>
-      {accounts.map((a) => <AccountRow key={a.id} data={data} fx={fx} a={a} range={range} />)}
+      </CardHead>
+      {[...accounts].sort((x, y) => accountValueBase(data, y, fx) - accountValueBase(data, x, fx)).map((a) => <AccountRow key={a.id} data={data} fx={fx} a={a} range={range} />)}
     </div>
   );
 }
