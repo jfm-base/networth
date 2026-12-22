@@ -1,3 +1,4 @@
+import type { CashGoal } from './cashGoal';
 import type { RetirementPlan } from './retirement';
 import type { ReminderSchedule } from './schedule';
 // Core data model. Kept free of UI code so it can be ported (e.g. to Swift) one-to-one.
@@ -151,6 +152,8 @@ export interface Settings {
   contributionsSince?: ISODate;
   /** Target asset allocation for investment accounts (percent per class). */
   targetAllocation?: Allocation;
+  /** Cash savings goal (bank accounts plus brokerage cash), kept apart from the target allocation. */
+  cashGoal?: CashGoal;
   /** Drift, in percentage points, before a class is flagged. Default 5. */
   driftBand?: number;
   /** How often to be reminded to update balances and holdings. */

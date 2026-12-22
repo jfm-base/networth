@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { INVESTED_CLASSES, investedDollars, investedTarget } from '../core/cashGoal';
 import { allocationOf, allocationTotal, rebalance, type AllocationDollars } from '../core/calc';
 import { money, parseNum } from '../core/format';
 import { ASSET_CLASS_LABEL, type Allocation } from '../core/types';
@@ -8,8 +9,10 @@ import { AllocationEditor, Seg, Sheet, toast } from './common';
 const pts = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(1)} pts`;
 
 /** Target mix vs. actual, with the trades to get back to it. */
-export function TargetCard({ dollars }: { dollars: AllocationDollars }) {
-  const target = useStore((s) => s.settings.targetAllocation);
+export function TargetCard({ dollars: all, excessCash = 0 }: { dollars: AllocationDollars; excessCash?: number }) {
+  // Cash has its own goal: the target covers invested money only.
+  const target = investedTarget(useStore((s) => s.settings.targetAllocation));
+  const dollars = investedDollars(all);
   const band = useStore((s) => s.settings.driftBand ?? 5);
   const [editing, setEditing] = useState(false);
   const [mode, setMode] = useState<'rebalance' | 'new'>('rebalance');
@@ -19,7 +22,7 @@ export function TargetCard({ dollars }: { dollars: AllocationDollars }) {
     return (
       <div className="card card-pad">
         <div className="card-head" style={{ padding: 0, marginBottom: 6 }}><h2>Target allocation</h2></div>
-        <p className="hint" style={{ margin: '0 0 12px' }}>Set the mix you're aiming for, e.g. 80% equities and 20% fixed income, to see how far you've drifted and what to buy or sell.</p>
+        <p className="hint" style={{ margin: '0 0 12px' }}>Set the mix you're aiming for across equities, fixed income and alternatives, e.g. 80/20, to see how far you've drifted and what to buy or sell. Cash has its own goal below.</p>
         <button className="btn block" onClick={() => setEditing(true)}>Set a target</button>
         {editing && <TargetEditor onClose={() => setEditing(false)} />}
       </div>
@@ -62,6 +65,7 @@ export function TargetCard({ dollars }: { dollars: AllocationDollars }) {
         {mode === 'new' && (
           <label className="field" style={{ marginTop: 12 }}><span className="lbl">Amount to invest</span>
             <input className="input num" inputMode="decimal" value={amount} placeholder="0" onChange={(e) => setAmount(e.target.value)} />
+            {excessCash >= 1 && <button type="button" className="link" style={{ fontSize: 14, marginTop: 8 }} onClick={() => setAmount(String(Math.floor(excessCash)))}>Use {money(Math.floor(excessCash))} of cash above your cash goal</button>}
           </label>
         )}
         <div style={{ marginTop: 12 }}>
@@ -76,7 +80,7 @@ export function TargetCard({ dollars }: { dollars: AllocationDollars }) {
                   </div>
                 ))
               : <p className="hint" style={{ margin: 0 }}>Already on target.</p>}
-          {mode === 'rebalance' && trades.length > 0 && <p className="hint" style={{ margin: '10px 0 0' }}>Amounts across all investment accounts, in your reporting currency. Consider taxes before selling in taxable accounts; rebalancing inside an IRA or 401(k) is usually tax-free.</p>}
+          {mode === 'rebalance' && trades.length > 0 && <p className="hint" style={{ margin: '10px 0 0' }}>Percentages are of invested money across all investment accounts, not counting cash. Amounts are in your reporting currency. Consider taxes before selling in taxable accounts; rebalancing inside an IRA or 401(k) is usually tax-free.</p>}
         </div>
       </div>
       {editing && <TargetEditor onClose={() => setEditing(false)} />}
@@ -85,7 +89,7 @@ export function TargetCard({ dollars }: { dollars: AllocationDollars }) {
 }
 
 function TargetEditor({ onClose }: { onClose: () => void }) {
-  const cur = useStore((s) => s.settings.targetAllocation);
+  const cur = investedTarget(useStore((s) => s.settings.targetAllocation));
   const curBand = useStore((s) => s.settings.driftBand ?? 5);
   const [value, setValue] = useState<Allocation>(cur ?? allocationOf({ equity: 80, fixedIncome: 20 }));
   const [band, setBand] = useState(String(curBand));
@@ -93,7 +97,8 @@ function TargetEditor({ onClose }: { onClose: () => void }) {
   const set = useStore.getState().setSettings;
   return (
     <Sheet title="Target allocation" onClose={onClose}>
-      <AllocationEditor value={value} onChange={setValue} />
+      <AllocationEditor value={value} onChange={setValue} classes={INVESTED_CLASSES} label="Mix of invested money" />
+      <p className="hint" style={{ margin: '-6px 4px 14px' }}>Cash isn't part of the target: set a cash goal for your bank accounts and brokerage cash instead.</p>
       <div className="field"><span className="lbl">Flag a class when it drifts more than</span>
         <Seg value={band} onChange={setBand} options={[{ value: '3', label: '3 pts' }, { value: '5', label: '5 pts' }, { value: '10', label: '10 pts' }]} />
       </div>

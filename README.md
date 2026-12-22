@@ -26,8 +26,11 @@ You enter balances yourself; nothing links to banks or brokerages.
   amounts can be typed as `1,234.56` or `1.234,56`.
 - **Quick update**: one screen per account, prefilled, with "No change" for the ones that didn't move.
   Opens from the reminder notification, the reminder banner, or "Update balances" on Accounts.
-- **Target allocation**: set a target mix, see drift per asset class (flagged past a ±3/5/10-point
-  band), and the buys/sells to rebalance, or how to split new money without selling.
+- **Target allocation**: set a target mix of equities, fixed income and alternatives (cash is
+  left out: it has its own goal). Drift and trades are measured on invested money excluding cash.
+  Drift past a ±3/5/10-point band is flagged; "Invest new money" can use cash above your cash goal.
+- **Cash goal**: a fixed amount or N months of expenses, counting bank accounts plus the cash part of
+  investment accounts (money market funds, cash holdings). Each account can be left out.
 - **Contributions vs. growth** (investment accounts): money added or withdrawn is recorded in the
   update screen (suggested from share changes: buying with cash already in the account nets out) or
   on the account page. Investments and each investment account then split every period into money

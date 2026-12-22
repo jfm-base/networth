@@ -118,7 +118,9 @@ const PRESETS: { label: string; alloc: Partial<Allocation> }[] = [
 ];
 
 /** Edit a percentage split across asset classes. Must total 100. */
-export function AllocationEditor({ value, onChange }: { value: Allocation; onChange: (a: Allocation) => void }) {
+export function AllocationEditor({ value, onChange, classes = ASSET_CLASSES, label = 'Asset class split' }: {
+  value: Allocation; onChange: (a: Allocation) => void; classes?: AssetClass[]; label?: string;
+}) {
   const total = allocationTotal(value);
   const set = (c: AssetClass, raw: string) => {
     const n = raw === '' ? 0 : Math.max(0, Math.min(100, Number(raw)));
@@ -126,14 +128,14 @@ export function AllocationEditor({ value, onChange }: { value: Allocation; onCha
   };
   return (
     <div className="field">
-      <span className="lbl">Asset class split</span>
+      <span className="lbl">{label}</span>
       <div className="presets">
-        {PRESETS.map((p) => (
+        {PRESETS.filter((p) => Object.keys(p.alloc).every((k) => classes.includes(k as AssetClass))).map((p) => (
           <button type="button" key={p.label} onClick={() => onChange({ equity: 0, fixedIncome: 0, cash: 0, alternatives: 0, ...p.alloc })}>{p.label}</button>
         ))}
       </div>
       <div className="alloc-grid">
-        {ASSET_CLASSES.map((c) => (
+        {classes.map((c) => (
           <label key={c} className="alloc-cell">
             <span className="swatch" style={{ background: `var(--c-${c})` }} />
             <span className="n">{ASSET_CLASS_LABEL[c]}</span>

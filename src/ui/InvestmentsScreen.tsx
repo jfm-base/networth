@@ -10,6 +10,8 @@ import { useData } from '../state/store';
 import { AllocationHistory, AreaChart, Donut } from './charts';
 import { AllocBar, Avatar, ChangeLine, Money, RangePicker, badge } from './common';
 import { TargetCard } from './TargetCard';
+import { CashGoalCard } from './CashGoalCard';
+import { cashPosition } from '../core/cashGoal';
 import { GrowthCard } from './Contributions';
 import { contributedSeries, growthSummary } from '../core/returns';
 
@@ -27,6 +29,7 @@ export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshin
   const allocHist = useMemo(() => allocationSeries(data, inv, range, fx), [data, inv, range, fx]);
   const top = useMemo(() => aggregateHoldings(data, inv, fx), [data, inv, fx]);
   const growth = useMemo(() => growthSummary(data, inv, range, { fx }), [data, inv, range, fx]);
+  const cash = useMemo(() => cashPosition(data, fx), [data, fx]);
   const hasFlows = inv.some((a) => (data.flows?.[a.id]?.length ?? 0) > 0);
   const putIn = useMemo(() => (hasFlows ? contributedSeries(data, inv, range, { fx }) : undefined), [data, inv, range, fx, hasFlows]);
 
@@ -82,7 +85,9 @@ export function InvestmentsScreen({ range, setRange, onAdd, onRefresh, refreshin
         ))}
       </div>
 
-      <TargetCard dollars={alloc} />
+      <TargetCard dollars={alloc} excessCash={cash.target > 0 && cash.gap < 0 ? -cash.gap : 0} />
+
+      <CashGoalCard pos={cash} />
 
       <div className="card">
         <div className="card-head"><h2>Allocation over time</h2><span className="muted" style={{ fontSize: 13 }}>{range}</span></div>
